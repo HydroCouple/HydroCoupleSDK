@@ -89,10 +89,11 @@ public:
     /*!
      * \brief Construct an empty snapshot stamped with a time value.
      * \param[in] time Time level (Julian day by SDK convention; writers
-     *                 treat it as an opaque monotone coordinate). The CSV,
-     *                 GeoPackage, HDF5 and NetCDF writers store it as given;
-     *                 the HDF5 and NetCDF files label it "days since
-     *                 -4713-01-01" with the julian calendar.
+     *                 treat it as an opaque monotone coordinate). The CSV
+     *                 and GeoPackage writers store it as given; the HDF5
+     *                 and NetCDF writers store the modified Julian day
+     *                 (CF units "days since 1858-11-17 00:00:00", calendar
+     *                 "standard"; see cftimeaxis.h).
      */
     explicit Snapshot(double time = 0.0);
 

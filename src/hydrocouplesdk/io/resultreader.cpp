@@ -4,6 +4,7 @@
 #include "stdafx.h"
 #include "hydrocouplesdk/io/resultreader.h"
 #include "hydrocouplesdk/data/bufferio.h"
+#include "hydrocouplesdk/io/cftimeaxis.h"
 #include "hydrocouplesdk/io/iolibrarylock.h"
 #include "hydrocouplesdk/io/ugridreader.h"
 #include "hydrocouplehelpers.h"
@@ -52,6 +53,70 @@ bool readUGRIDMeshFor(const ResultEntry &entry,
 
     return readUGRIDMesh(path, entry.mesh, mesh, message);
 }
+
+#ifdef HYDROCOUPLESDK_HAVE_HDF5
+/*!
+ * Reads a string attribute of an HDF5 object, fixed-length or variable.
+ *
+ * \return The value without trailing NULs; empty when the attribute is
+ *         missing or not a string.
+ */
+std::string hdf5TextAttribute(hid_t object, const char *name)
+{
+    if (H5Aexists(object, name) <= 0)
+        return {};
+    const hid_t attr = H5Aopen(object, name, H5P_DEFAULT);
+    if (attr < 0)
+        return {};
+    const hid_t type = H5Aget_type(attr);
+    std::string value;
+    if (H5Tget_class(type) == H5T_STRING)
+    {
+        if (H5Tis_variable_str(type) > 0)
+        {
+            char *text = nullptr;
+            if (H5Aread(attr, type, &text) >= 0 && text)
+            {
+                value = text;
+                H5free_memory(text);
+            }
+        }
+        else
+        {
+            value.assign(H5Tget_size(type), '\0');
+            if (H5Aread(attr, type, value.data()) < 0)
+                value.clear();
+            while (!value.empty() && value.back() == '\0')
+                value.pop_back();
+        }
+    }
+    H5Tclose(type);
+    H5Aclose(attr);
+    return value;
+}
+#endif
+
+#ifdef HYDROCOUPLESDK_HAVE_NETCDF
+/*!
+ * Reads a text attribute of a NetCDF variable.
+ *
+ * \return The value; empty when the attribute is missing or not text.
+ */
+std::string netcdfTextAttribute(int ncid, int variable, const char *name)
+{
+    nc_type type   = NC_NAT;
+    size_t  length = 0;
+    if (nc_inq_att(ncid, variable, name, &type, &length) != NC_NOERR ||
+        type != NC_CHAR)
+        return {};
+    std::string value(length, '\0');
+    if (nc_get_att_text(ncid, variable, name, value.data()) != NC_NOERR)
+        return {};
+    while (!value.empty() && value.back() == '\0')
+        value.pop_back();
+    return value;
+}
+#endif
 
 /*!
  * Decodes a GeoPackageBinary point blob into \p x and \p y.
@@ -456,6 +521,7 @@ public:
         times.assign(static_cast<size_t>(extent), 0.0);
         const herr_t status = H5Dread(dataset, H5T_NATIVE_DOUBLE, H5S_ALL,
                                       H5S_ALL, H5P_DEFAULT, times.data());
+        const std::string units = hdf5TextAttribute(dataset, "units");
         H5Sclose(space);
         H5Dclose(dataset);
         if (status < 0)
@@ -463,6 +529,9 @@ public:
             message = "HDF5 read of /time failed";
             return false;
         }
+        // Julian days out, whichever axis the file was written with.
+        for (double &time : times)
+            time = CFTimeAxis::toJulianDay(time, units);
         message.clear();
         return true;
     }
@@ -568,6 +637,10 @@ public:
             message = "NetCDF read of \"time\" failed";
             return false;
         }
+        // Julian days out, whichever axis the file was written with.
+        const std::string units = netcdfTextAttribute(m_ncid, variable, "units");
+        for (double &time : times)
+            time = CFTimeAxis::toJulianDay(time, units);
         message.clear();
         return true;
     }

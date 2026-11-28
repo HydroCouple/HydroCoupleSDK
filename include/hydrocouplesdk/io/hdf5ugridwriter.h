@@ -26,8 +26,10 @@
  * The file is plain HDF5 with the UGRID attributes; the NetCDF library can
  * open it, which is how the HDF5 result reader reads its mesh back (so
  * reading the mesh also needs an SDK built with USE_NETCDF).
- * Unlike NetCDFUGRIDWriter, the \c node_coordinates attribute names only
- * the x and y datasets, even when a \c _node_z dataset is written.
+ * As in NetCDFUGRIDWriter, \c node_coordinates names every node coordinate
+ * dataset written (x, y and, with elevations, z), and \c /time holds Modified
+ * Julian Days (units "days since 1858-11-17 00:00:00", calendar "standard";
+ * see cftimeaxis.h) while snapshot times are Julian days.
  */
 
 #ifndef HYDROCOUPLESDK_IO_HDF5UGRIDWRITER_H
@@ -95,6 +97,17 @@ public:
     void addField(const std::string &itemId, MeshLocation location,
                   const std::string &units = "",
                   const std::string &standardName = "");
+
+    /*!
+     * \brief Sets the CF \c units of the node coordinates.
+     *
+     * MeshDefinition carries no units, so a file has them only when the
+     * caller gives them. Must be called before initialize().
+     *
+     * \param[in] horizontal Units of the x and y datasets ("" writes none).
+     * \param[in] vertical   Units of the z dataset ("" writes none).
+     */
+    void setCoordinateUnits(std::string horizontal, std::string vertical);
 
     // ── IOutputWriter ─────────────────────────────────────────────────────
 

@@ -449,6 +449,7 @@ bool writeMeshPackage(const std::filesystem::path &manifest,
         if (!manifest.parent_path().empty()) std::filesystem::create_directories(manifest.parent_path());
         ownsNc = true;
         NetCDFUGRIDWriter writer(nc, package.mesh);
+        writer.setCoordinateUnits("m", "m"); // as horizontal_units/vertical_units below
         if (writer.initialize() != 0 || writer.finalize() != 0)
             throw std::runtime_error("writing mesh package UGRID failed");
         Json boundaries = Json::array();

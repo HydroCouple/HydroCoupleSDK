@@ -31,6 +31,7 @@
 
 #include "stdafx.h"
 #include "hydrocouplesdk/io/hdf5ugridwriter.h"
+#include "hydrocouplesdk/io/cftimeaxis.h"
 #include "hydrocouplesdk/io/iolibrarylock.h"
 
 #include <hdf5.h>
@@ -94,6 +95,25 @@ bool writeIntAttribute(hid_t object, const char *attrName, int32_t value)
 }
 
 /*!
+ * Writes an int64 scalar attribute on an HDF5 object.
+ *
+ * \param[in] object   File, group or dataset handle.
+ * \param[in] attrName Attribute name.
+ * \param[in] value    Value to store.
+ * \return False when the attribute could not be created or written.
+ */
+bool writeInt64Attribute(hid_t object, const char *attrName, int64_t value)
+{
+    const hid_t space = H5Screate(H5S_SCALAR);
+    const hid_t attr  = H5Acreate2(object, attrName, H5T_NATIVE_INT64, space,
+                                   H5P_DEFAULT, H5P_DEFAULT);
+    bool ok = attr >= 0 && H5Awrite(attr, H5T_NATIVE_INT64, &value) >= 0;
+    if (attr >= 0) H5Aclose(attr);
+    H5Sclose(space);
+    return ok;
+}
+
+/*!
  * Creates and fully writes a fixed 1-D double dataset.
  *
  * \param[in] file        File handle.
@@ -142,6 +162,9 @@ struct HDF5UGRIDWriter::Impl
     MeshDefinition        mesh;   //!< Mesh written at initialize().
     std::vector<Field>    fields; //!< Registered fields, in registration order.
     std::string           error;  //!< Last failure message.
+
+    std::string horizontalUnits; //!< CF units of node x and y ("" writes none).
+    std::string verticalUnits;   //!< CF units of node z ("" writes none).
 
     hid_t file        = -1;   //!< Open file handle, or negative.
     hid_t timeDataset = -1;   //!< Open /time dataset, or negative.
@@ -282,6 +305,13 @@ void HDF5UGRIDWriter::addField(const std::string &itemId,
     m_impl->fields.push_back(std::move(field));
 }
 
+void HDF5UGRIDWriter::setCoordinateUnits(std::string horizontal,
+                                         std::string vertical)
+{
+    m_impl->horizontalUnits = std::move(horizontal);
+    m_impl->verticalUnits   = std::move(vertical);
+}
+
 std::string HDF5UGRIDWriter::name() const
 {
     return "hdf5-ugrid";
@@ -344,11 +374,17 @@ int HDF5UGRIDWriter::initialize()
                  &marker);
 
         writeStringAttribute(topology, "cf_role", "mesh_topology");
+        writeStringAttribute(topology, "long_name",
+                             "Topology of the unstructured mesh");
         writeIntAttribute(topology, "topology_dimension",
                           mesh.faceCount() > 0 ? 2 : 1);
-        writeStringAttribute(topology, "node_coordinates",
-                             mesh.meshName + "_node_x " + mesh.meshName +
-                                 "_node_y");
+        // Every node coordinate dataset written is named, z included, so a
+        // conventions-driven reader finds the elevations.
+        std::string nodeCoordinates =
+            mesh.meshName + "_node_x " + mesh.meshName + "_node_y";
+        if (!mesh.nodeZ.empty())
+            nodeCoordinates += " " + mesh.meshName + "_node_z";
+        writeStringAttribute(topology, "node_coordinates", nodeCoordinates);
         if (mesh.faceCount() > 0)
             writeStringAttribute(topology, "face_node_connectivity",
                                  mesh.meshName + "_face_nodes");
@@ -376,12 +412,19 @@ int HDF5UGRIDWriter::initialize()
                          suffix;
             return 13;
         }
+        const bool vertical = std::strcmp(suffix, "_node_z") == 0;
         writeStringAttribute(dataset, "standard_name",
                              std::strcmp(suffix, "_node_x") == 0
                                  ? "projection_x_coordinate"
                                  : (std::strcmp(suffix, "_node_y") == 0
                                         ? "projection_y_coordinate"
                                         : "altitude"));
+        if (vertical)
+            writeStringAttribute(dataset, "positive", "up");
+        const std::string &units =
+            vertical ? impl.verticalUnits : impl.horizontalUnits;
+        if (!units.empty())
+            writeStringAttribute(dataset, "units", units);
         H5Dclose(dataset);
     }
 
@@ -415,7 +458,10 @@ int HDF5UGRIDWriter::initialize()
         H5Dwrite(dataset, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT,
                  padded.data());
         writeStringAttribute(dataset, "cf_role", "face_node_connectivity");
-        writeIntAttribute(dataset, "start_index", 0);
+        writeStringAttribute(dataset, "long_name",
+                             "Maps each face to its corner nodes");
+        // UGRID: start_index has the connectivity variable's type.
+        writeInt64Attribute(dataset, "start_index", 0);
         {
             const hid_t space2 = H5Screate(H5S_SCALAR);
             const hid_t attr =
@@ -445,7 +491,9 @@ int HDF5UGRIDWriter::initialize()
             H5Dwrite(dataset, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT,
                      mesh.edgeNodes.data());
             writeStringAttribute(dataset, "cf_role", "edge_node_connectivity");
-            writeIntAttribute(dataset, "start_index", 0);
+            writeStringAttribute(dataset, "long_name",
+                                 "Maps each edge to its two nodes");
+            writeInt64Attribute(dataset, "start_index", 0);
             H5Dclose(dataset);
         }
     }
@@ -459,8 +507,11 @@ int HDF5UGRIDWriter::initialize()
     }
     writeStringAttribute(impl.timeDataset, "standard_name", "time");
     writeStringAttribute(impl.timeDataset, "long_name", "time");
-    writeStringAttribute(impl.timeDataset, "units", "days since -4713-01-01");
-    writeStringAttribute(impl.timeDataset, "calendar", "julian");
+    // Modified Julian Days (cftimeaxis.h): CF admits no Julian-day epoch.
+    writeStringAttribute(impl.timeDataset, "units",
+                         std::string(CFTimeAxis::units));
+    writeStringAttribute(impl.timeDataset, "calendar",
+                         std::string(CFTimeAxis::calendar));
 
     // Registered time-varying fields.
     for (Impl::Field &field : impl.fields)
@@ -508,7 +559,8 @@ int HDF5UGRIDWriter::write(const Snapshot &snapshot)
     if (impl.timeLevels == 1)
         impl.firstTime = time;
     impl.lastTime = time;
-    if (!impl.extendAndWrite(impl.timeDataset, impl.timeLevels, &time, 0))
+    const double stored = CFTimeAxis::fromJulianDay(time);
+    if (!impl.extendAndWrite(impl.timeDataset, impl.timeLevels, &stored, 0))
     {
         impl.error = "failed to append to /time";
         return 20;

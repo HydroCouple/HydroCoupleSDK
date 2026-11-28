@@ -350,8 +350,10 @@ reads:
 
 `NetCDFUGRIDWriter::setVerticalCoordinate(interfaceSigma, depth, surface)`, called before
 `initialize()`, writes one: `MESH_layer_sigma` (standard name `ocean_sigma_coordinate`,
-`formula_terms` "sigma: ... eta: ... depth: ...", `positive` "up", `bounds` naming the interfaces),
-`MESH_interface_sigma`, `MESH_depth` and `MESH_eta` over (time, face). The layer centers are the
+`formula_terms` "sigma: ... eta: ... depth: ...", `computed_standard_name` "altitude", `positive`
+"up"), `MESH_interface_sigma` (no CF `bounds` names it, since those are (layers, 2); the reader
+finds it by its values), `MESH_depth` and `MESH_eta` over (time, face, standard name
+`sea_surface_height_above_geoid`). The layer centers are the
 midpoints of consecutive interfaces. The surface may hold several time levels, one run of
 face-count values per level; a length that is not a whole number of levels writes none. The file
 is layered only when at least two interfaces and a depth are given, and the writer does not check

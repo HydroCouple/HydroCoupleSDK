@@ -187,8 +187,9 @@ TEST_F(HDF5UGRIDWriterTest, WritesConventionsAndTopology)
     const hid_t topology = H5Dopen2(file, "mesh2d", H5P_DEFAULT);
     ASSERT_GE(topology, 0);
     EXPECT_EQ(readStringAttribute(topology, "cf_role"), "mesh_topology");
+    // The elevations are written, so they are named with x and y.
     EXPECT_EQ(readStringAttribute(topology, "node_coordinates"),
-              "mesh2d_node_x mesh2d_node_y");
+              "mesh2d_node_x mesh2d_node_y mesh2d_node_z");
     EXPECT_EQ(readStringAttribute(topology, "face_node_connectivity"),
               "mesh2d_face_nodes");
     H5Dclose(topology);
@@ -254,8 +255,11 @@ TEST_F(HDF5UGRIDWriterTest, AppendsTimeLevelsWithFieldTags)
         double times[3] = {};
         H5Dread(dataset, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL, H5P_DEFAULT,
                 times);
-        EXPECT_DOUBLE_EQ(times[2], 2451547.0);
-        EXPECT_EQ(readStringAttribute(dataset, "calendar"), "julian");
+        // Julian day 2451547.0 is stored as the modified Julian day.
+        EXPECT_EQ(times[2], 2451547.0 - 2400000.5);
+        EXPECT_EQ(readStringAttribute(dataset, "units"),
+                  "days since 1858-11-17 00:00:00");
+        EXPECT_EQ(readStringAttribute(dataset, "calendar"), "standard");
         H5Sclose(space);
         H5Dclose(dataset);
     }

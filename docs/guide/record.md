@@ -238,19 +238,22 @@ load it. With `MESH` for the mesh name:
 | Dataset | Shape and type | Attributes |
 | --- | --- | --- |
 | `/` | | `Conventions` "CF-1.11 UGRID-1.0", `title`, `source` |
-| `/MESH` | scalar int | `cf_role` "mesh_topology", `topology_dimension` (2 with faces, else 1), `node_coordinates`, `face_node_connectivity`, `edge_node_connectivity` |
-| `/MESH_node_x`, `_y`, `_z` | [nodes] double | `standard_name` |
-| `/MESH_face_nodes` | [faces, widest face] int64 | `cf_role`, `start_index` 0, `_FillValue` -1 (pads shorter faces) |
-| `/MESH_edge_nodes` | [edges, 2] int64 | `cf_role`, `start_index` 0 |
-| `/time` | [unlimited] double, chunked, deflate 4 | `units` "days since -4713-01-01", `calendar` "julian" |
+| `/MESH` | scalar int | `cf_role` "mesh_topology", `long_name`, `topology_dimension` (2 with faces, else 1), `node_coordinates`, `face_node_connectivity`, `edge_node_connectivity` |
+| `/MESH_node_x`, `_y`, `_z` | [nodes] double | `standard_name`; `units` when `setCoordinateUnits()` gave them |
+| `/MESH_face_nodes` | [faces, widest face] int64 | `cf_role`, `start_index` 0 (int64), `_FillValue` -1 (pads shorter faces) |
+| `/MESH_edge_nodes` | [edges, 2] int64 | `cf_role`, `start_index` 0 (int64) |
+| `/time` | [unlimited] double, chunked, deflate 4 | modified Julian days: `units` "days since 1858-11-17 00:00:00", `calendar` "standard" |
 | `/FIELD` | [unlimited, location count] double, chunked 256 levels, deflate 4 | `mesh`, `location`, `coordinates` "time", optional `units` and `standard_name` |
 
 `addField(itemId, location, units, standardName)` registers a field before `initialize()`; its
 dataset is named after the item id. Every snapshot must then carry every registered field; fields
-that were not registered are ignored. Each `write()` extends `/time` and every field by one row.
-The `node_coordinates` attribute names only the x and y datasets, even when `_node_z` is written,
-so a conventions-driven reader (the SDK's own UGRID reader included) does not find the elevations;
-the NetCDF writer lists all three. Codes: 10 invalid mesh, 11 file creation, 12 to 15 topology,
+that were not registered are ignored. Each `write()` extends `/time` and every field by one row,
+storing the snapshot's Julian day as a modified Julian day (JD − 2400000.5, exact in double), the
+only CF-1.11 encoding of these instants; the result readers add the epoch back, and read files
+written before this axis (units "days since -4713-01-01") as stored. `setCoordinateUnits(horizontal,
+vertical)`, before `initialize()`, gives the node coordinates their `units`; a mesh package passes
+"m". The `node_coordinates` attribute names every node coordinate dataset written, `_node_z`
+included. Codes: 10 invalid mesh, 11 file creation, 12 to 15 topology,
 coordinate, connectivity and time datasets, 16 a field on a location the mesh has none of, 17 a
 field dataset; 20 time append, 21 a registered field missing from a snapshot, 22 a wrong element
 count, 23 an unsupported kind, 24 a field append. `finalize()` always returns 0.

@@ -28,15 +28,19 @@
  * \c Conventions ("CF-1.11 UGRID-1.0"), \c title and \c source; dimensions
  * \c time (unlimited), \c MESH_nNodes, and when present \c MESH_nFaces,
  * \c MESH_maxFaceNodes, \c MESH_nEdges and \c Two; the topology variable
- * \c MESH; \c MESH_node_x, \c MESH_node_y and optional \c MESH_node_z
- * (all listed in \c node_coordinates); \c MESH_face_nodes (int64,
- * \c _FillValue -1, \c start_index 0) and \c MESH_edge_nodes; \c time
- * (double, units "days since -4713-01-01", calendar "julian"); one double
+ * \c MESH (with \c long_name); \c MESH_node_x, \c MESH_node_y and optional
+ * \c MESH_node_z (all listed in \c node_coordinates, with the units given to
+ * setCoordinateUnits()); \c MESH_face_nodes (int64, \c _FillValue -1,
+ * int64 \c start_index 0) and \c MESH_edge_nodes; \c time (double, Modified
+ * Julian Days: units "days since 1858-11-17 00:00:00", calendar "standard";
+ * see cftimeaxis.h; snapshot times are Julian days); one double
  * variable per registered field over (time, location), shuffled and
  * deflated at level 4. A layered file adds \c MESH_nLayers,
  * \c MESH_nInterfaces, \c MESH_layer_sigma (standard name
- * \c ocean_sigma_coordinate, with \c formula_terms and \c bounds),
- * \c MESH_interface_sigma, \c MESH_depth and \c MESH_eta (time, face).
+ * \c ocean_sigma_coordinate, with \c formula_terms and
+ * \c computed_standard_name "altitude"), \c MESH_interface_sigma (found by
+ * its values: CF \c bounds would be (layers, 2)), \c MESH_depth and
+ * \c MESH_eta (time, face; \c sea_surface_height_above_geoid).
  *
  * MeshPackage files (writeMeshPackage()) are written by this class with no
  * fields.
@@ -108,6 +112,19 @@ public:
                   const std::string &standardName = "");
 
     // ── IOutputWriter ─────────────────────────────────────────────────────
+
+    /*!
+     * \brief Sets the CF \c units of the node coordinates.
+     *
+     * MeshDefinition carries no units, so a file has them only when the
+     * caller gives them; writeMeshPackage() passes "m" for both, its
+     * coordinates being in meters. Must be called before initialize().
+     *
+     * \param[in] horizontal Units of \c MESH_node_x and \c MESH_node_y
+     *                       ("" writes none).
+     * \param[in] vertical   Units of \c MESH_node_z ("" writes none).
+     */
+    void setCoordinateUnits(std::string horizontal, std::string vertical);
 
     /*!
      * \brief Gives the file a CF vertical coordinate.

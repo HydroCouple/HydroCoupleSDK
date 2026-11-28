@@ -29,7 +29,10 @@ Every time coordinate in the SDK is a `double` Julian day:
 Two derived calendars are offered for interoperability: the modified Julian day,
 \f$\mathrm{MJD} = \mathrm{JD} - 2400000.5\f$ (days since 1858-11-17 00:00 UTC), and the MATLAB serial
 date number, \f$\mathrm{datenum} = \mathrm{JD} - 1721058.5\f$. A persistence layer writing CF metadata
-uses units of "days since ..." with `calendar = "standard"`.
+uses units of "days since ..." with `calendar = "standard"`: CF-1.11 forbids a negative reference year
+in that calendar, so no Julian-day epoch can label a time axis. The NetCDF and HDF5 UGRID writers store
+the modified Julian day under "days since 1858-11-17 00:00:00", and the result readers return Julian
+days again (`hydrocouplesdk/io/cftimeaxis.h`).
 
 ## The classes in this chapter
 

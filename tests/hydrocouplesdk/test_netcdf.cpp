@@ -246,7 +246,113 @@ TEST(NetCDFUGRIDWriterTest, AppendsUnlimitedTimeAndFieldValues)
     ASSERT_EQ(nc_inq_varid(ncid, "time", &timeVar), NC_NOERR);
     double times[3] = {};
     ASSERT_EQ(nc_get_var_double(ncid, timeVar, times), NC_NOERR);
-    EXPECT_DOUBLE_EQ(times[2], 2451547.0);
+    // Julian day 2451547.0 is stored as the modified Julian day.
+    EXPECT_EQ(times[2], 2451547.0 - 2400000.5);
+    nc_close(ncid);
+}
+
+// CF-1.11 forbids a negative reference year in the standard calendar, so the
+// axis holds modified Julian days; the reader hands back the Julian days the
+// snapshots carried, bit for bit.
+TEST(NetCDFUGRIDWriterTest, TimeAxisIsModifiedJulianDaysAndReadsBackAsJulianDays)
+{
+    const auto path = writeThreeLevels("io_ugrid.nc");
+
+    int ncid = -1;
+    ASSERT_EQ(openForRead(path, ncid), NC_NOERR);
+    int timeVar = -1;
+    ASSERT_EQ(nc_inq_varid(ncid, "time", &timeVar), NC_NOERR);
+    EXPECT_EQ(readTextAttribute(ncid, timeVar, "units"),
+              "days since 1858-11-17 00:00:00");
+    EXPECT_EQ(readTextAttribute(ncid, timeVar, "calendar"), "standard");
+    EXPECT_EQ(readTextAttribute(ncid, timeVar, "standard_name"), "time");
+    nc_close(ncid);
+
+    std::string message;
+    auto reader = createResultReader("netcdf_ugrid", message);
+    ASSERT_TRUE(reader) << message;
+    ASSERT_TRUE(reader->open(path, message)) << message;
+    ResultEntry entry;
+    entry.itemId = "depth";
+    std::vector<double> times;
+    ASSERT_TRUE(reader->readTimes(entry, times, message)) << message;
+    ASSERT_EQ(times.size(), 3u);
+    for (int step = 0; step < 3; ++step)
+        EXPECT_EQ(times[static_cast<size_t>(step)], 2451545.0 + step);
+}
+
+// A file written before the modified-Julian-day axis carries Julian days
+// under "days since -4713-01-01"; the reader returns them as stored.
+TEST(NetCDFUGRIDWriterTest, ReaderKeepsJulianDaysOfTheEarlierTimeAxis)
+{
+    const auto path = writeThreeLevels("io_ugrid.nc");
+
+    int ncid = -1;
+    ASSERT_EQ(nc_open(path.string().c_str(), NC_WRITE, &ncid), NC_NOERR);
+    int timeVar = -1;
+    ASSERT_EQ(nc_inq_varid(ncid, "time", &timeVar), NC_NOERR);
+    ASSERT_EQ(nc_redef(ncid), NC_NOERR);
+    const std::string oldUnits = "days since -4713-01-01";
+    ASSERT_EQ(nc_put_att_text(ncid, timeVar, "units", oldUnits.size(),
+                              oldUnits.c_str()),
+              NC_NOERR);
+    ASSERT_EQ(nc_put_att_text(ncid, timeVar, "calendar", 6, "julian"),
+              NC_NOERR);
+    ASSERT_EQ(nc_enddef(ncid), NC_NOERR);
+    const double julianDays[3] = {2451545.0, 2451546.0, 2451547.0};
+    ASSERT_EQ(nc_put_var_double(ncid, timeVar, julianDays), NC_NOERR);
+    ASSERT_EQ(nc_close(ncid), NC_NOERR);
+
+    std::string message;
+    auto reader = createResultReader("netcdf_ugrid", message);
+    ASSERT_TRUE(reader) << message;
+    ASSERT_TRUE(reader->open(path, message)) << message;
+    ResultEntry entry;
+    entry.itemId = "depth";
+    std::vector<double> times;
+    ASSERT_TRUE(reader->readTimes(entry, times, message)) << message;
+    ASSERT_EQ(times.size(), 3u);
+    EXPECT_EQ(times[2], 2451547.0);
+}
+
+// Node coordinates carry the units given to setCoordinateUnits() (CF
+// auxiliary coordinates; UGRID advisory A204), and none otherwise.
+TEST(NetCDFUGRIDWriterTest, NodeCoordinatesCarryTheGivenUnits)
+{
+    MeshDefinition mesh = twoTriangleMesh();
+    mesh.nodeZ = {1.0, 2.0, 3.0, 4.0};
+
+    const auto withUnits = artifactPath("with_units.nc");
+    {
+        NetCDFUGRIDWriter writer(withUnits, mesh);
+        writer.setCoordinateUnits("m", "m");
+        ASSERT_EQ(writer.initialize(), 0) << writer.errorMessage();
+        ASSERT_EQ(writer.finalize(), 0) << writer.errorMessage();
+    }
+    const auto without = artifactPath("without_units.nc");
+    {
+        NetCDFUGRIDWriter writer(without, mesh);
+        ASSERT_EQ(writer.initialize(), 0) << writer.errorMessage();
+        ASSERT_EQ(writer.finalize(), 0) << writer.errorMessage();
+    }
+
+    int ncid = -1;
+    ASSERT_EQ(openForRead(withUnits, ncid), NC_NOERR);
+    for (const char *name : {"mesh2d_node_x", "mesh2d_node_y", "mesh2d_node_z"})
+    {
+        int var = -1;
+        ASSERT_EQ(nc_inq_varid(ncid, name, &var), NC_NOERR) << name;
+        EXPECT_EQ(readTextAttribute(ncid, var, "units"), "m") << name;
+    }
+    int topologyVar = -1;
+    ASSERT_EQ(nc_inq_varid(ncid, "mesh2d", &topologyVar), NC_NOERR);
+    EXPECT_FALSE(readTextAttribute(ncid, topologyVar, "long_name").empty());
+    nc_close(ncid);
+
+    ASSERT_EQ(openForRead(without, ncid), NC_NOERR);
+    int xVar = -1;
+    ASSERT_EQ(nc_inq_varid(ncid, "mesh2d_node_x", &xVar), NC_NOERR);
+    EXPECT_NE(nc_inq_att(ncid, xVar, "units", nullptr, nullptr), NC_NOERR);
     nc_close(ncid);
 }
 
@@ -267,6 +373,11 @@ TEST(NetCDFUGRIDWriterTest, ConnectivityIsPackedWithStartIndexZero)
     EXPECT_EQ(connectivity[5], 3);
     EXPECT_EQ(readTextAttribute(ncid, faceNodesVar, "cf_role"),
               "face_node_connectivity");
+    // UGRID: start_index has the connectivity variable's type (advisory A303).
+    nc_type startType = NC_NAT;
+    ASSERT_EQ(nc_inq_atttype(ncid, faceNodesVar, "start_index", &startType),
+              NC_NOERR);
+    EXPECT_EQ(startType, NC_INT64);
     nc_close(ncid);
 }
 

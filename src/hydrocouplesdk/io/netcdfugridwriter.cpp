@@ -8,6 +8,7 @@
 
 #include "stdafx.h"
 #include "hydrocouplesdk/io/netcdfugridwriter.h"
+#include "hydrocouplesdk/io/cftimeaxis.h"
 #include "hydrocouplesdk/io/iolibrarylock.h"
 
 #include <netcdf.h>
@@ -63,6 +64,9 @@ struct NetCDFUGRIDWriter::Impl
     MeshDefinition        mesh;   //!< Mesh written at initialize().
     std::vector<Field>    fields; //!< Registered fields, in registration order.
     std::string           error;  //!< Last failure message.
+
+    std::string horizontalUnits; //!< CF units of node x and y ("" writes none).
+    std::string verticalUnits;   //!< CF units of node z ("" writes none).
 
     int    ncid       = -1;    //!< NetCDF file id while open.
     int    timeDim    = -1;    //!< Unlimited time dimension id.
@@ -194,6 +198,13 @@ std::string NetCDFUGRIDWriter::errorMessage() const
     return m_impl->error;
 }
 
+void NetCDFUGRIDWriter::setCoordinateUnits(std::string horizontal,
+                                           std::string vertical)
+{
+    m_impl->horizontalUnits = std::move(horizontal);
+    m_impl->verticalUnits   = std::move(vertical);
+}
+
 void NetCDFUGRIDWriter::setVerticalCoordinate(
     std::vector<double> interfaceSigma, std::vector<double> depth,
     std::vector<double> surface)
@@ -278,6 +289,9 @@ int NetCDFUGRIDWriter::initialize()
                 impl.error, 54);
     HC_NC_CHECK(putVarText(topologyVar, "cf_role", "mesh_topology"),
                 impl.error, 54);
+    HC_NC_CHECK(putVarText(topologyVar, "long_name",
+                           "Topology of the unstructured mesh"),
+                impl.error, 54);
     {
         const int topologyDimension = mesh.faceCount() > 0 ? 2 : 1;
         HC_NC_CHECK(nc_put_att_int(impl.ncid, topologyVar,
@@ -325,6 +339,13 @@ int NetCDFUGRIDWriter::initialize()
     HC_NC_CHECK(putVarText(nodeYVar, "standard_name",
                            "projection_y_coordinate"),
                 impl.error, 55);
+    if (!impl.horizontalUnits.empty())
+    {
+        HC_NC_CHECK(putVarText(nodeXVar, "units", impl.horizontalUnits),
+                    impl.error, 55);
+        HC_NC_CHECK(putVarText(nodeYVar, "units", impl.horizontalUnits),
+                    impl.error, 55);
+    }
     if (!mesh.nodeZ.empty())
     {
         HC_NC_CHECK(nc_def_var(impl.ncid, (mesh.meshName + "_node_z").c_str(),
@@ -332,6 +353,10 @@ int NetCDFUGRIDWriter::initialize()
                     impl.error, 55);
         HC_NC_CHECK(putVarText(nodeZVar, "standard_name", "altitude"),
                     impl.error, 55);
+        HC_NC_CHECK(putVarText(nodeZVar, "positive", "up"), impl.error, 55);
+        if (!impl.verticalUnits.empty())
+            HC_NC_CHECK(putVarText(nodeZVar, "units", impl.verticalUnits),
+                        impl.error, 55);
     }
 
     // Connectivity.
@@ -346,10 +371,15 @@ int NetCDFUGRIDWriter::initialize()
         HC_NC_CHECK(putVarText(faceNodesVar, "cf_role",
                                "face_node_connectivity"),
                     impl.error, 56);
+        HC_NC_CHECK(putVarText(faceNodesVar, "long_name",
+                               "Maps each face to its corner nodes"),
+                    impl.error, 56);
         {
-            const int startIndex = 0;
-            HC_NC_CHECK(nc_put_att_int(impl.ncid, faceNodesVar, "start_index",
-                                       NC_INT, 1, &startIndex),
+            // UGRID: start_index has the connectivity variable's type.
+            const long long startIndex = 0;
+            HC_NC_CHECK(nc_put_att_longlong(impl.ncid, faceNodesVar,
+                                            "start_index", NC_INT64, 1,
+                                            &startIndex),
                         impl.error, 56);
             HC_NC_CHECK(nc_put_att_longlong(impl.ncid, faceNodesVar,
                                             "_FillValue", NC_INT64, 1,
@@ -367,6 +397,9 @@ int NetCDFUGRIDWriter::initialize()
                     impl.error, 56);
         HC_NC_CHECK(putVarText(edgeNodesVar, "cf_role",
                                "edge_node_connectivity"),
+                    impl.error, 56);
+        HC_NC_CHECK(putVarText(edgeNodesVar, "long_name",
+                               "Maps each edge to its two nodes"),
                     impl.error, 56);
     }
 
@@ -420,8 +453,11 @@ int NetCDFUGRIDWriter::initialize()
                                    + " depth: " + depthName),
                     impl.error, 56);
         HC_NC_CHECK(putVarText(sigmaVar, "positive", "up"), impl.error, 56);
-        HC_NC_CHECK(putVarText(sigmaVar, "bounds", interfaceName),
+        // CF Table D.1: eta above and depth below the geoid give an altitude.
+        HC_NC_CHECK(putVarText(sigmaVar, "computed_standard_name", "altitude"),
                     impl.error, 56);
+        // No CF bounds: those are (layers, 2). The one-dimensional interfaces
+        // are found by their values (readVerticalCoordinate()).
         HC_NC_CHECK(putVarText(interfaceVar, "long_name",
                                "sigma at layer interfaces"),
                     impl.error, 56);
@@ -431,6 +467,9 @@ int NetCDFUGRIDWriter::initialize()
         HC_NC_CHECK(putVarText(depthVar, "positive", "down"), impl.error, 56);
         HC_NC_CHECK(putVarText(depthVar, "units", "m"), impl.error, 56);
         HC_NC_CHECK(putVarText(surfaceVar, "units", "m"), impl.error, 56);
+        HC_NC_CHECK(putVarText(surfaceVar, "standard_name",
+                               "sea_surface_height_above_geoid"),
+                    impl.error, 56);
         HC_NC_CHECK(putVarText(surfaceVar, "positive", "up"), impl.error, 56);
         HC_NC_CHECK(putVarText(surfaceVar, "mesh", mesh.meshName),
                     impl.error, 56);
@@ -444,9 +483,12 @@ int NetCDFUGRIDWriter::initialize()
                 impl.error, 57);
     HC_NC_CHECK(putVarText(impl.timeVar, "standard_name", "time"),
                 impl.error, 57);
-    HC_NC_CHECK(putVarText(impl.timeVar, "units", "days since -4713-01-01"),
+    // Modified Julian Days (cftimeaxis.h): CF admits no Julian-day epoch.
+    HC_NC_CHECK(putVarText(impl.timeVar, "units",
+                           std::string(CFTimeAxis::units)),
                 impl.error, 57);
-    HC_NC_CHECK(putVarText(impl.timeVar, "calendar", "julian"),
+    HC_NC_CHECK(putVarText(impl.timeVar, "calendar",
+                           std::string(CFTimeAxis::calendar)),
                 impl.error, 57);
 
     // Registered fields.
@@ -582,7 +624,7 @@ int NetCDFUGRIDWriter::write(const Snapshot &snapshot)
     {
         const size_t start[1] = {level};
         const size_t count[1] = {1};
-        const double time    = snapshot.time();
+        const double time    = CFTimeAxis::fromJulianDay(snapshot.time());
         HC_NC_CHECK(nc_put_vara_double(impl.ncid, impl.timeVar, start, count,
                                        &time),
                     impl.error, 60);
