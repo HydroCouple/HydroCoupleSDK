@@ -409,9 +409,9 @@ example's `REQUIRES` file names `USE_NETCDF`, so builds without NetCDF skip it.
 | mesh package coordinates are metres; its projected CRS must also use metres | With GDAL: validating a package whose CRS is in other units. |
 | cannot open surface mesh: PATH | |
 | surface mesh: unsupported length unit 'U'; use m, ft or us-survey-ft | A unit option misspelled. |
-| surface mesh line N: unrecognized mesh grammar/card 'X' | A first card that is neither a section nor ND, E3T, E4Q or MESH2D. |
+| surface mesh line N: unrecognized mesh grammar/card 'X' | A card, before the file has shown its grammar, that is neither a section nor ND, E3T, E4Q or MESH2D. |
 | surface mesh line N: mixed SMS and SWMM grammars | |
-| surface mesh line N: unsupported SMS card 'X'; export geometry plus explicit metadata | An SMS card other than ND, E3T, E4Q. |
+| surface mesh line N: unsupported SMS card 'X'; export geometry plus explicit metadata | In an SMS file (one that began with MESH2D, ND, E3T or E4Q), a card other than ND, E3T, E4Q or MESH2D. |
 | surface mesh line N: node needs x y z / duplicate node id | |
 | surface mesh line N: cell needs vertex IDs and SWMM roughness | A cell row too short (SWMM cells need a roughness). |
 | surface mesh line N: ambiguous cell attribute tail | A tag after a token that was already read as a tag. |

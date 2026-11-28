@@ -141,6 +141,25 @@ TEST(MeshPackage, ErrorsFoundAfterReadingNameTheOffendingLine) {
     EXPECT_EQ(message, "surface mesh: unsupported length unit 'furlong'; use m, ft or us-survey-ft");
 }
 
+// Once a file has shown it is SMS 2DM, a card the import does not read is
+// an unsupported SMS card; before that, it is an unrecognized grammar.
+TEST(MeshPackage, RefusesOtherSmsCardsByName) {
+    MeshPackage package;
+    std::string message;
+    EXPECT_FALSE(importSurfaceMesh(source("sms_nodestring.2dm",
+        "MESH2D\nND 1 0 0 -5\nND 2 1 0 -5\nND 3 0 1 -5\nE3T 1 1 2 3 1\nNS 1 2 -3\n"),
+        options(), package, message));
+    EXPECT_EQ(message, "surface mesh line 6: unsupported SMS card 'NS'; "
+                       "export geometry plus explicit metadata");
+    EXPECT_FALSE(importSurfaceMesh(source("sms_meshname.2dm",
+        "MESH2D\nMESHNAME \"site\"\nND 1 0 0 -5\n"), options(), package, message));
+    EXPECT_EQ(message, "surface mesh line 2: unsupported SMS card 'MESHNAME'; "
+                       "export geometry plus explicit metadata");
+    EXPECT_FALSE(importSurfaceMesh(source("no_grammar.2dm", "NS 1 2 -3\nND 1 0 0 -5\n"),
+        options(), package, message));
+    EXPECT_EQ(message, "surface mesh line 1: unrecognized mesh grammar/card 'NS'");
+}
+
 TEST(MeshPackage, DeclaredUnitsMustAgreeWithImportAndHeadersArePreserved) {
     auto opt = options();
     MeshPackage package;

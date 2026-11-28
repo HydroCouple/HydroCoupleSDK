@@ -328,7 +328,8 @@ bool importSurfaceMesh(const std::filesystem::path &path,
             if (section.empty()) {
                 if (row[0] == "MESH2D") { sms = true; continue; }
                 if (row[0] == "ND" || row[0] == "E3T" || row[0] == "E4Q") sms = true;
-                else throw std::invalid_argument("unrecognized mesh grammar/card '" + row[0] + "'");
+                // Once the file is SMS, any other card is an unsupported SMS card (below).
+                else if (!sms) throw std::invalid_argument("unrecognized mesh grammar/card '" + row[0] + "'");
             }
             if (sms && swmm) throw std::invalid_argument("mixed SMS and SWMM grammars");
             if ((sms && row[0] == "ND") || section == "[2D_VERTICES]") {
