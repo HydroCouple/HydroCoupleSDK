@@ -13,20 +13,35 @@
    /MESH                 int scalar dummy — cf_role=mesh_topology,
                          topology_dimension, node_coordinates,
                          face_node_connectivity, edge_node_connectivity
-   /MESH_node_x|y|z      [nNodes] double
-   /MESH_face_nodes      [nFaces, maxNodesPerFace] int64, _FillValue=-1,
-                         start_index=0
-   /MESH_edge_nodes      [nEdges, 2] int64, start_index=0
-   /time                 [unlimited] double, chunked+deflate
-   /FIELD                [unlimited, count(location)] double,
-                         chunked+deflate, mesh=MESH, location=...
+   /MESH_nNodes          dimension scales without data: MESH_nFaces and
+   /MESH_nFaces          MESH_maxFaceNodes when the mesh has faces,
+   /MESH_maxFaceNodes    MESH_nEdges and Two when it has edges
+   /MESH_nEdges
+   /Two
+   /MESH_node_x|y|z      [MESH_nNodes] double
+   /MESH_face_nodes      [MESH_nFaces, MESH_maxFaceNodes] int64,
+                         _FillValue=-1, start_index=0
+   /MESH_edge_nodes      [MESH_nEdges, Two] int64, start_index=0
+   /time                 [time] double, unlimited, chunked+deflate; the
+                         dimension scale of the time dimension
+   /FIELD                [time, MESH_nNodes|MESH_nEdges|MESH_nFaces]
+                         double, chunked+deflate, mesh=MESH, location=...
    \endverbatim
+ *
+ * Every dimension is an HDF5 dimension scale (the high-level H5DS API)
+ * named as NetCDFUGRIDWriter names its dimensions, and every dataset has
+ * its scales attached, so the NetCDF library, xarray and ugrid-checks see
+ * those names rather than inventing phony_dim_N by size (which gave the
+ * edge connectivity's two columns and a two-face mesh's faces one
+ * dimension). The scales without a coordinate dataset follow netCDF-4's
+ * convention for a dimension that is not a variable: their NAME begins
+ * "This is a netCDF dimension but not a netCDF variable.".
  *
  * Return codes: 10 invalid mesh, 11 file creation, 12 topology dataset,
  * 13 coordinate dataset, 14 connectivity dataset, 15 time dataset, 16 a
- * field on a location the mesh lacks, 17 field dataset; 20 time append,
- * 21 missing field, 22 wrong element count, 23 unsupported kind, 24 field
- * append. finalize() always returns 0.
+ * field on a location the mesh lacks, 17 field dataset, 18 a dimension
+ * scale; 20 time append, 21 missing field, 22 wrong element count, 23
+ * unsupported kind, 24 field append. finalize() always returns 0.
  */
 
 #include "stdafx.h"
@@ -35,9 +50,12 @@
 #include "hydrocouplesdk/io/iolibrarylock.h"
 
 #include <hdf5.h>
+#include <hdf5_hl.h>
 
+#include <cstdio>
 #include <cstring>
 #include <map>
+#include <tuple>
 
 namespace HydroCouple::SDK::IO {
 
@@ -137,6 +155,46 @@ hid_t writeStaticDouble1D(hid_t file, const std::string &datasetName,
     return dataset;
 }
 
+/*!
+ * The start of the NAME of a dimension scale that is a dimension and not a
+ * variable: netCDF-4's DIM_WITHOUT_VARIABLE (netcdf.h).
+ */
+constexpr const char *kDimensionWithoutVariable =
+    "This is a netCDF dimension but not a netCDF variable.";
+
+/*!
+ * Creates a dimension that has no coordinate dataset, as netCDF-4 writes
+ * one: a dataset of \p length big-endian floats, none of them stored, made a
+ * dimension scale whose NAME is kDimensionWithoutVariable followed by the
+ * length in ten columns. The NetCDF library reads it as a dimension only.
+ *
+ * \param[in] file   File handle.
+ * \param[in] name   Dimension name, also the dataset path.
+ * \param[in] length Dimension length.
+ * \return The open scale (the caller closes it), or a negative handle when
+ *         it could not be created or made a scale.
+ */
+hid_t createDimension(hid_t file, const std::string &name, int64_t length)
+{
+    const hsize_t dims[1] = {static_cast<hsize_t>(length)};
+    const hid_t space = H5Screate_simple(1, dims, nullptr);
+    const hid_t scale = H5Dcreate2(file, name.c_str(), H5T_IEEE_F32BE, space,
+                                   H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+    H5Sclose(space);
+    if (scale < 0)
+        return scale;
+
+    char scaleName[96] = {};
+    std::snprintf(scaleName, sizeof scaleName, "%s%10lld",
+                  kDimensionWithoutVariable, static_cast<long long>(length));
+    if (H5DSset_scale(scale, scaleName) < 0)
+    {
+        H5Dclose(scale);
+        return -1;
+    }
+    return scale;
+}
+
 } // namespace
 
 /*!
@@ -169,6 +227,13 @@ struct HDF5UGRIDWriter::Impl
     hid_t file        = -1;   //!< Open file handle, or negative.
     hid_t timeDataset = -1;   //!< Open /time dataset, or negative.
     hsize_t timeLevels = 0;   //!< Time levels written (counted before the append succeeds).
+
+    // Dimension scales, open only while initialize() attaches them.
+    hid_t nodeScale      = -1; //!< MESH_nNodes, or negative.
+    hid_t faceScale      = -1; //!< MESH_nFaces; negative without faces.
+    hid_t faceWidthScale = -1; //!< MESH_maxFaceNodes; negative without faces.
+    hid_t edgeScale      = -1; //!< MESH_nEdges; negative without edges.
+    hid_t twoScale       = -1; //!< Two (edge endpoints); negative without edges.
 
     double firstTime = 0.0; //!< Time axis bounds for catalog().
     double lastTime  = 0.0; //!< Time of the last snapshot written.
@@ -209,6 +274,60 @@ struct HDF5UGRIDWriter::Impl
         case MeshLocation::Face: return "face";
         }
         return "node";
+    }
+
+    /*!
+     * \brief Dimension scale of a location's entity count.
+     *
+     * \param[in] location Node, edge or face.
+     * \return The open scale; negative when the mesh lacks that location.
+     */
+    [[nodiscard]] hid_t locationScale(MeshLocation location) const noexcept
+    {
+        switch (location)
+        {
+        case MeshLocation::Node: return nodeScale;
+        case MeshLocation::Edge: return edgeScale;
+        case MeshLocation::Face: return faceScale;
+        }
+        return nodeScale;
+    }
+
+    /*!
+     * \brief Closes the dimension scales that are open.
+     */
+    void closeScales() noexcept
+    {
+        for (hid_t *scale :
+             {&nodeScale, &faceScale, &faceWidthScale, &edgeScale, &twoScale})
+            if (*scale >= 0)
+            {
+                H5Dclose(*scale);
+                *scale = -1;
+            }
+    }
+
+    /*!
+     * \brief Attaches dimension scales to a dataset's dimensions, in order.
+     *
+     * \param[in] dataset Dataset whose dimensions the scales name.
+     * \param[in] scales  One open scale per dimension, dimension 0 first.
+     * \param[in] what    The dataset's name, for the error message.
+     * \return False, with \c error naming \p what, when an attach fails.
+     */
+    bool attachScales(hid_t dataset, std::initializer_list<hid_t> scales,
+                      const std::string &what)
+    {
+        unsigned index = 0;
+        for (hid_t scale : scales)
+        {
+            if (H5DSattach_scale(dataset, scale, index++) < 0)
+            {
+                error = "failed to attach dimension scales to '" + what + "'";
+                return false;
+            }
+        }
+        return true;
     }
 
     /*!
@@ -394,6 +513,27 @@ int HDF5UGRIDWriter::initialize()
         H5Dclose(topology);
     }
 
+    // The mesh dimensions, named as NetCDFUGRIDWriter names them; time is
+    // the /time dataset itself, made a scale below.
+    for (const auto &[scale, name, length] :
+         std::initializer_list<std::tuple<hid_t *, std::string, int64_t>>{
+             {&impl.nodeScale, mesh.meshName + "_nNodes", mesh.nodeCount()},
+             {&impl.faceScale, mesh.meshName + "_nFaces", mesh.faceCount()},
+             {&impl.faceWidthScale, mesh.meshName + "_maxFaceNodes",
+              mesh.faceCount() > 0 ? mesh.maxNodesPerFace() : 0},
+             {&impl.edgeScale, mesh.meshName + "_nEdges", mesh.edgeCount()},
+             {&impl.twoScale, "Two", mesh.edgeCount() > 0 ? 2 : 0}})
+    {
+        if (length <= 0)
+            continue;
+        *scale = createDimension(impl.file, name, length);
+        if (*scale < 0)
+        {
+            impl.error = "failed to create dimension scale '" + name + "'";
+            return 18;
+        }
+    }
+
     // Node coordinates.
     for (const auto &[suffix, values] :
          std::initializer_list<std::pair<const char *,
@@ -411,6 +551,12 @@ int HDF5UGRIDWriter::initialize()
             impl.error = std::string("failed to write coordinate dataset ") +
                          suffix;
             return 13;
+        }
+        if (!impl.attachScales(dataset, {impl.nodeScale},
+                               mesh.meshName + suffix))
+        {
+            H5Dclose(dataset);
+            return 18;
         }
         const bool vertical = std::strcmp(suffix, "_node_z") == 0;
         writeStringAttribute(dataset, "standard_name",
@@ -457,6 +603,12 @@ int HDF5UGRIDWriter::initialize()
         }
         H5Dwrite(dataset, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT,
                  padded.data());
+        if (!impl.attachScales(dataset, {impl.faceScale, impl.faceWidthScale},
+                               mesh.meshName + "_face_nodes"))
+        {
+            H5Dclose(dataset);
+            return 18;
+        }
         writeStringAttribute(dataset, "cf_role", "face_node_connectivity");
         writeStringAttribute(dataset, "long_name",
                              "Maps each face to its corner nodes");
@@ -490,6 +642,12 @@ int HDF5UGRIDWriter::initialize()
         {
             H5Dwrite(dataset, H5T_NATIVE_INT64, H5S_ALL, H5S_ALL, H5P_DEFAULT,
                      mesh.edgeNodes.data());
+            if (!impl.attachScales(dataset, {impl.edgeScale, impl.twoScale},
+                                   mesh.meshName + "_edge_nodes"))
+            {
+                H5Dclose(dataset);
+                return 18;
+            }
             writeStringAttribute(dataset, "cf_role", "edge_node_connectivity");
             writeStringAttribute(dataset, "long_name",
                                  "Maps each edge to its two nodes");
@@ -504,6 +662,12 @@ int HDF5UGRIDWriter::initialize()
     {
         impl.error = "failed to create time dataset";
         return 15;
+    }
+    // A coordinate variable: the scale of its own, unlimited dimension.
+    if (H5DSset_scale(impl.timeDataset, "time") < 0)
+    {
+        impl.error = "failed to make /time a dimension scale";
+        return 18;
     }
     writeStringAttribute(impl.timeDataset, "standard_name", "time");
     writeStringAttribute(impl.timeDataset, "long_name", "time");
@@ -532,6 +696,11 @@ int HDF5UGRIDWriter::initialize()
                          "'";
             return 17;
         }
+        if (!impl.attachScales(field.dataset,
+                               {impl.timeDataset,
+                                impl.locationScale(field.location)},
+                               field.itemId))
+            return 18;
         writeStringAttribute(field.dataset, "mesh", impl.mesh.meshName);
         writeStringAttribute(field.dataset, "location",
                              Impl::locationName(field.location));
@@ -543,6 +712,7 @@ int HDF5UGRIDWriter::initialize()
                                  field.standardName);
     }
 
+    impl.closeScales();
     impl.error.clear();
     return 0;
 }
@@ -640,6 +810,7 @@ int HDF5UGRIDWriter::finalize()
             H5Dclose(field.dataset);
             field.dataset = -1;
         }
+    impl.closeScales(); // left open only by a failed initialize()
     if (impl.timeDataset >= 0)
     {
         H5Dclose(impl.timeDataset);

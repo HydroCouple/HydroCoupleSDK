@@ -221,17 +221,21 @@ endif()
 
 if(USE_HDF5)
     # Config-mode first (vcpkg/self-built exports hdf5-targets), then
-    # module-mode FindHDF5 — the openswmm.engine fallback chain.
+    # module-mode FindHDF5 — the openswmm.engine fallback chain. The
+    # high-level library comes first in each list: the HDF5 UGRID writer
+    # names its dimensions with its dimension-scale (H5DS) API, and a static
+    # archive must precede the C library it calls into. Linking it directly
+    # also puts hdf5_hl.dll in $<TARGET_RUNTIME_DLLS> on Windows.
     find_package(hdf5 CONFIG QUIET NAMES hdf5 HDF5)
     if(TARGET hdf5::hdf5-shared)
-        set(HYDROCOUPLESDK_HDF5_TARGET hdf5::hdf5-shared)
+        set(HYDROCOUPLESDK_HDF5_TARGET hdf5::hdf5_hl-shared hdf5::hdf5-shared)
     elseif(TARGET hdf5::hdf5-static)
-        set(HYDROCOUPLESDK_HDF5_TARGET hdf5::hdf5-static)
+        set(HYDROCOUPLESDK_HDF5_TARGET hdf5::hdf5_hl-static hdf5::hdf5-static)
     elseif(TARGET hdf5::hdf5)
-        set(HYDROCOUPLESDK_HDF5_TARGET hdf5::hdf5)
+        set(HYDROCOUPLESDK_HDF5_TARGET hdf5::hdf5_hl hdf5::hdf5)
     else()
-        find_package(HDF5 REQUIRED COMPONENTS C)
-        set(HYDROCOUPLESDK_HDF5_TARGET HDF5::HDF5)
+        find_package(HDF5 REQUIRED COMPONENTS C HL)
+        set(HYDROCOUPLESDK_HDF5_TARGET ${HDF5_HL_LIBRARIES} HDF5::HDF5)
     endif()
     # Static HDF5 archives need zlib chained explicitly.
     find_package(ZLIB QUIET)

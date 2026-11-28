@@ -23,9 +23,15 @@
  * HDF5 present, but the class is compiled into HydroCoupleSDK only when it
  * is built with USE_HDF5 (macro HYDROCOUPLESDK_HAVE_HDF5).
  *
- * The file is plain HDF5 with the UGRID attributes; the NetCDF library can
- * open it, which is how the HDF5 result reader reads its mesh back (so
- * reading the mesh also needs an SDK built with USE_NETCDF).
+ * The file is plain HDF5 with the UGRID attributes, and its dimensions are
+ * HDF5 dimension scales (the high-level H5DS API) named as
+ * NetCDFUGRIDWriter names its dimensions: \c time (the \c /time dataset,
+ * unlimited), \c MESH_nNodes, and when present \c MESH_nFaces,
+ * \c MESH_maxFaceNodes, \c MESH_nEdges and \c Two, the scales other than
+ * \c time being dimensions without a variable in netCDF-4's convention. The
+ * NetCDF library therefore opens it with those names, which is also how the
+ * HDF5 result reader reads its mesh back (so reading the mesh also needs an
+ * SDK built with USE_NETCDF).
  * As in NetCDFUGRIDWriter, \c node_coordinates names every node coordinate
  * dataset written (x, y and, with elevations, z), and \c /time holds Modified
  * Julian Days (units "days since 1858-11-17 00:00:00", calendar "standard";
@@ -126,7 +132,7 @@ public:
      *         created, 12 to 15 a topology, coordinate, connectivity or time
      *         dataset cannot be created, 16 a field is registered on a
      *         location the mesh has none of, 17 a field dataset cannot be
-     *         created.
+     *         created, 18 a dimension scale cannot be created or attached.
      */
     [[nodiscard]] int initialize() override;
 

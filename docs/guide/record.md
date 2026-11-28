@@ -239,11 +239,19 @@ load it. With `MESH` for the mesh name:
 | --- | --- | --- |
 | `/` | | `Conventions` "CF-1.11 UGRID-1.0", `title`, `source` |
 | `/MESH` | scalar int | `cf_role` "mesh_topology", `long_name`, `topology_dimension` (2 with faces, else 1), `node_coordinates`, `face_node_connectivity`, `edge_node_connectivity` |
-| `/MESH_node_x`, `_y`, `_z` | [nodes] double | `standard_name`; `units` when `setCoordinateUnits()` gave them |
-| `/MESH_face_nodes` | [faces, widest face] int64 | `cf_role`, `start_index` 0 (int64), `_FillValue` -1 (pads shorter faces) |
-| `/MESH_edge_nodes` | [edges, 2] int64 | `cf_role`, `start_index` 0 (int64) |
-| `/time` | [unlimited] double, chunked, deflate 4 | modified Julian days: `units` "days since 1858-11-17 00:00:00", `calendar` "standard" |
-| `/FIELD` | [unlimited, location count] double, chunked 256 levels, deflate 4 | `mesh`, `location`, `coordinates` "time", optional `units` and `standard_name` |
+| `/MESH_nNodes`; with faces `/MESH_nFaces`, `/MESH_maxFaceNodes`; with edges `/MESH_nEdges`, `/Two` | [length] float, no values stored | dimension scales; `NAME` "This is a netCDF dimension but not a netCDF variable." and the length |
+| `/MESH_node_x`, `_y`, `_z` | [MESH_nNodes] double | `standard_name`; `units` when `setCoordinateUnits()` gave them |
+| `/MESH_face_nodes` | [MESH_nFaces, MESH_maxFaceNodes] int64 | `cf_role`, `start_index` 0 (int64), `_FillValue` -1 (pads shorter faces) |
+| `/MESH_edge_nodes` | [MESH_nEdges, Two] int64 | `cf_role`, `start_index` 0 (int64) |
+| `/time` | [time] double, unlimited, chunked, deflate 4 | the dimension scale of `time`; modified Julian days: `units` "days since 1858-11-17 00:00:00", `calendar` "standard" |
+| `/FIELD` | [time, location count] double, chunked 256 levels, deflate 4 | `mesh`, `location`, `coordinates` "time", optional `units` and `standard_name` |
+
+Every dimension is an HDF5 dimension scale, written with HDF5's high-level library and attached to
+the datasets defined on it, so the NetCDF library, xarray and ugrid-checks read the dimensions by
+the names NetCDFUGRIDWriter gives them rather than as `phony_dim_N` by size (which put a two-face
+mesh's faces and the edge connectivity's two columns on one dimension). The scales other than
+`/time` follow netCDF-4's convention for a dimension that is not a variable, so through NetCDF they
+are dimensions only.
 
 `addField(itemId, location, units, standardName)` registers a field before `initialize()`; its
 dataset is named after the item id. Every snapshot must then carry every registered field; fields
@@ -255,7 +263,7 @@ vertical)`, before `initialize()`, gives the node coordinates their `units`; a m
 "m". The `node_coordinates` attribute names every node coordinate dataset written, `_node_z`
 included. Codes: 10 invalid mesh, 11 file creation, 12 to 15 topology,
 coordinate, connectivity and time datasets, 16 a field on a location the mesh has none of, 17 a
-field dataset; 20 time append, 21 a registered field missing from a snapshot, 22 a wrong element
+field dataset, 18 a dimension scale; 20 time append, 21 a registered field missing from a snapshot, 22 a wrong element
 count, 23 an unsupported kind, 24 a field append. `finalize()` always returns 0.
 
 ### NetCDFUGRIDWriter
@@ -635,6 +643,7 @@ simulation additionally needs the model's state and restart support from its com
 | 12, 13, 14, 15 | HDF5 | topology, coordinate, connectivity or time dataset could not be created |
 | 16 | HDF5 | field 'ID' registered on a LOCATION location, but the mesh has none |
 | 17 | HDF5 | failed to create field dataset 'ID' |
+| 18 | HDF5 | failed to create dimension scale 'NAME'; failed to make /time a dimension scale; failed to attach dimension scales to 'DATASET' |
 | 20 | HDF5 | failed to append to /time |
 | 21 | HDF5 | snapshot at t=TIME is missing registered field 'ID' |
 | 22 | HDF5 | field 'ID' has N elements; the mesh LOCATION count is M |

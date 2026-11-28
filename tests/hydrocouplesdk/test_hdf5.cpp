@@ -12,6 +12,11 @@
 
 #include <hdf5.h>
 
+// To read the file the way NetCDF-based tools (xarray, ugrid-checks) do.
+#ifdef HYDROCOUPLESDK_HAVE_NETCDF
+#include <netcdf.h>
+#endif
+
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -292,6 +297,80 @@ TEST_F(HDF5UGRIDWriterTest, AppendsTimeLevelsWithFieldTags)
     }
     H5Fclose(file);
 }
+
+#ifdef HYDROCOUPLESDK_HAVE_NETCDF
+// Without dimension scales NetCDF names every dimension phony_dim_N by
+// size, so dimensions of equal size share a name: on this mesh the two
+// faces and the edge connectivity's two columns, which ugrid-checks refuses
+// (R306). Read through NetCDF, the file must have the NetCDF writer's
+// dimensions, and only those.
+TEST_F(HDF5UGRIDWriterTest, NetCDFReadsTheNamedDimensions)
+{
+    writeThreeLevels();
+
+    int ncid = -1;
+    ASSERT_EQ(nc_open(m_path.string().c_str(), NC_NOWRITE, &ncid), NC_NOERR);
+
+    const std::vector<std::pair<std::string, size_t>> expected = {
+        {"time", 3}, {"mesh2d_nNodes", 4}, {"mesh2d_nFaces", 2},
+        {"mesh2d_maxFaceNodes", 3}, {"mesh2d_nEdges", 5}, {"Two", 2}};
+    int dimensions = 0;
+    EXPECT_EQ(nc_inq_ndims(ncid, &dimensions), NC_NOERR);
+    EXPECT_EQ(dimensions, static_cast<int>(expected.size()));
+    for (const auto &[name, length] : expected)
+    {
+        int dimension = -1;
+        ASSERT_EQ(nc_inq_dimid(ncid, name.c_str(), &dimension), NC_NOERR)
+            << "no dimension " << name;
+        size_t found = 0;
+        EXPECT_EQ(nc_inq_dimlen(ncid, dimension, &found), NC_NOERR);
+        EXPECT_EQ(found, length) << name;
+    }
+
+    int unlimited = -1;
+    EXPECT_EQ(nc_inq_unlimdim(ncid, &unlimited), NC_NOERR);
+    char unlimitedName[NC_MAX_NAME + 1] = {};
+    EXPECT_EQ(nc_inq_dimname(ncid, unlimited, unlimitedName), NC_NOERR);
+    EXPECT_STREQ(unlimitedName, "time");
+
+    // Each dataset over the dimensions it is defined on.
+    const std::vector<std::pair<std::string, std::vector<std::string>>>
+        variables = {
+            {"time", {"time"}},
+            {"mesh2d_node_x", {"mesh2d_nNodes"}},
+            {"mesh2d_node_z", {"mesh2d_nNodes"}},
+            {"mesh2d_face_nodes", {"mesh2d_nFaces", "mesh2d_maxFaceNodes"}},
+            {"mesh2d_edge_nodes", {"mesh2d_nEdges", "Two"}},
+            {"depth", {"time", "mesh2d_nNodes"}},
+            {"flow", {"time", "mesh2d_nFaces"}}};
+    for (const auto &[name, dimensionNames] : variables)
+    {
+        int variable = -1;
+        ASSERT_EQ(nc_inq_varid(ncid, name.c_str(), &variable), NC_NOERR)
+            << "no variable " << name;
+        int rank = 0;
+        int ids[NC_MAX_VAR_DIMS] = {};
+        EXPECT_EQ(nc_inq_var(ncid, variable, nullptr, nullptr, &rank, ids,
+                             nullptr),
+                  NC_NOERR);
+        ASSERT_EQ(rank, static_cast<int>(dimensionNames.size())) << name;
+        for (int d = 0; d < rank; ++d)
+        {
+            char dimensionName[NC_MAX_NAME + 1] = {};
+            EXPECT_EQ(nc_inq_dimname(ncid, ids[d], dimensionName), NC_NOERR);
+            EXPECT_EQ(dimensionName, dimensionNames[static_cast<size_t>(d)])
+                << name << " dimension " << d;
+        }
+    }
+
+    // A dimension without a coordinate dataset is a dimension only.
+    int variable = -1;
+    EXPECT_NE(nc_inq_varid(ncid, "mesh2d_nNodes", &variable), NC_NOERR);
+    EXPECT_NE(nc_inq_varid(ncid, "Two", &variable), NC_NOERR);
+
+    nc_close(ncid);
+}
+#endif
 
 TEST_F(HDF5UGRIDWriterTest, MissingRegisteredFieldFailsWithMessage)
 {

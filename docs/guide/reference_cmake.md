@@ -12,7 +12,7 @@ build, taken from the top-level `CMakeLists.txt`, `cmake/FetchMeshKit.cmake` and
 | --- | --- | --- |
 | `USE_GDAL` | OFF | Find GDAL (required) and build raster data items and GDAL-based input; GDAL becomes a public dependency |
 | `USE_NETCDF` | OFF | Find netCDF (config package `netCDF::netcdf`, else a header and library search) and build the NetCDF UGRID writer and reader and mesh packages |
-| `USE_HDF5` | OFF | Find HDF5 (config package, else CMake's FindHDF5; zlib is chained for static archives) and build the HDF5 UGRID writer and reader |
+| `USE_HDF5` | OFF | Find HDF5 and its high-level library (config package, else CMake's FindHDF5 with the C and HL components; zlib is chained for static archives) and build the HDF5 UGRID writer and reader |
 | `USE_GEOPACKAGE` | OFF | Find SQLite (`unofficial::sqlite3::sqlite3`, else FindSQLite3) and build the GeoPackage writer |
 | `USE_OPENMP` | OFF | Find OpenMP (required) and compile the SDK's parallel loops |
 | `USE_MPI` | OFF | Find MPI (required), build the MPI transport and the MPI distributed example; MPI becomes a public dependency |

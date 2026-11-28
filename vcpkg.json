@@ -49,12 +49,13 @@
       ]
     },
     "hdf5": {
-      "description": "HDF5/UGRID output persistence (USE_HDF5=ON). Concurrency is guaranteed by the SDK's process-wide ioLibraryMutex(), held for every HDF5 and NetCDF call, not by HDF5's global-lock threadsafe mode \u2014 which the port declares incompatible with the high-level library that netcdf-c requires.",
+      "description": "HDF5/UGRID output persistence (USE_HDF5=ON), with the high-level library whose dimension scales name the file's dimensions. Concurrency is guaranteed by the SDK's process-wide ioLibraryMutex(), held for every HDF5 and NetCDF call, not by HDF5's global-lock threadsafe mode \u2014 which the port declares incompatible with the high-level library that netcdf-c and the SDK require.",
       "dependencies": [
         {
           "name": "hdf5",
           "default-features": false,
           "features": [
+            "hl",
             "zlib"
           ]
         }
