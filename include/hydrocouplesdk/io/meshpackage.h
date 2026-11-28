@@ -239,9 +239,11 @@ private:
  * \param[in]  path    Source file.
  * \param[in]  options Declared references and source units.
  * \param[out] package The imported package; untouched on failure.
- * \param[out] message Failure description; parse errors read "surface mesh
- *                     line N: ..." (see the guide's diagnostics table);
- *                     cleared on success.
+ * \param[out] message Failure description; an error in a record reads
+ *                     "surface mesh line N: ..." with the record's line,
+ *                     one in no record (a unit option) "surface mesh:
+ *                     ..." (see the guide's diagnostics table); cleared
+ *                     on success.
  * \return True when the file was read and the package passes
  *         MeshPackage::validate().
  */

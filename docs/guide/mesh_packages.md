@@ -203,10 +203,10 @@ directory:
 
 @snippet ch14_mesh_import/main.cpp refusals
 
-Parse errors are reported as "surface mesh line N: ...". Checks that run after the whole file has
-been read (unknown node ids, negative values, boundary rows) report the number of the file's last
-line, not the line of the offending row, as the "unknown node" and "negative depth" lines above
-show. Rule violations found by `validate()` and the reference checks carry no line number.
+Errors in a record are reported as "surface mesh line N: ...", where N is the line the record came
+from, also for the checks that run after the whole file has been read (unknown node ids, negative
+values, boundary rows). A unit option that is not recognized is reported as "surface mesh: ...",
+with no line. Rule violations found by `validate()` and the reference checks carry no line number.
 
 ### Provenance
 
@@ -408,7 +408,7 @@ example's `REQUIRES` file names `USE_NETCDF`, so builds without NetCDF skip it.
 | mesh CRS must be projected; reproject geographic coordinates before import / declare a valid projected source CRS | With GDAL: a geographic or unparsable CRS. |
 | mesh package coordinates are metres; its projected CRS must also use metres | With GDAL: validating a package whose CRS is in other units. |
 | cannot open surface mesh: PATH | |
-| surface mesh line 0: unsupported length unit 'U'; use m, ft or us-survey-ft | A unit option misspelled. |
+| surface mesh: unsupported length unit 'U'; use m, ft or us-survey-ft | A unit option misspelled. |
 | surface mesh line N: unrecognized mesh grammar/card 'X' | A first card that is neither a section nor ND, E3T, E4Q or MESH2D. |
 | surface mesh line N: mixed SMS and SWMM grammars | |
 | surface mesh line N: unsupported SMS card 'X'; export geometry plus explicit metadata | An SMS card other than ND, E3T, E4Q. |
@@ -419,8 +419,8 @@ example's `REQUIRES` file names `USE_NETCDF`, so builds without NetCDF skip it.
 | surface mesh line N: stod: no conversion | A number field that does not start with a number (the standard library's message). |
 | surface mesh line N: unterminated quoted token | |
 | surface mesh line N: conflicting source metadata headers / unrecognized source UNITS header: X / source UNITS header disagrees with explicit XY/Z units / source CRS header disagrees with explicit CRS | Headers that disagree with each other or with the options. |
-| surface mesh line N: negative roughness or depth / cell references unknown node id | Checked after reading; N is the last line. |
-| surface mesh line N: boundary needs cell, edge and type / boundary cell out of range / boundary local edge out of range | |
+| surface mesh line N: negative roughness or depth / cell references unknown node id | Checked after reading; N is the cell's line. |
+| surface mesh line N: boundary needs cell, edge and type / boundary cell out of range / boundary local edge out of range | Checked after reading; N is the boundary row's line. |
 | (any rule of MeshPackage::validate()) | See below. |
 
 ### MeshPackage::validate()

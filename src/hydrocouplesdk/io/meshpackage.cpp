@@ -164,14 +164,15 @@ bool referenceMetadata(const MeshPackage &package, std::string &message)
 
 /*!
  * One cell as read from the source, before triangles and quads are
- * ordered: its id (SMS) and tag, its node ids, and the SWMM roughness and
- * optional depth (in meters).
+ * ordered: its id (SMS) and tag, its node ids, the SWMM roughness and
+ * optional depth (in meters), and the source line it was read from.
  */
 struct Cell {
     std::string id, tag;
     std::vector<int64_t> nodes;
     double roughness = -1.0, depth = 0.0;
     bool hasDepth = false;
+    size_t line = 0;
 };
 } // namespace
 
@@ -232,6 +233,8 @@ bool importSurfaceMesh(const std::filesystem::path &path,
                        const MeshImportOptions &options, MeshPackage &package,
                        std::string &message)
 {
+    // The source line of the record being checked; 0 while none is (the
+    // options, and the checks after reading that no one row causes).
     size_t lineNo = 0;
     try {
         MeshPackage candidate;
@@ -268,6 +271,7 @@ bool importSurfaceMesh(const std::filesystem::path &path,
         candidate.mesh.meshName = "mesh2d";
         std::map<int64_t, int64_t> nodeLookup;
         std::vector<Cell> triangles, quads;
+        std::vector<size_t> boundaryLines; // of the [2D_BOUNDARY_CONDITIONS] rows
         std::string section, line;
         bool swmm = false, sms = false;
         Json headers = Json::object();
@@ -344,6 +348,7 @@ bool importSurfaceMesh(const std::filesystem::path &path,
                 if (row.size() < offset + nv + (sms ? 0 : 1))
                     throw std::invalid_argument("cell needs vertex IDs and SWMM roughness");
                 Cell cell;
+                cell.line = lineNo;
                 cell.id = sms ? row[1] : "";
                 for (int k = 0; k < nv; ++k) cell.nodes.push_back(integer(row[offset + k]));
                 if (sms) {
@@ -370,6 +375,7 @@ bool importSurfaceMesh(const std::filesystem::path &path,
                 if (!candidate.sourceSections.contains(section))
                     candidate.sourceSections[section] = Json::array();
                 candidate.sourceSections[section].push_back(row);
+                if (section == "[2D_BOUNDARY_CONDITIONS]") boundaryLines.push_back(lineNo);
             } else {
                 throw std::invalid_argument("unsupported SMS card '" + row[0] +
                                             "'; export geometry plus explicit metadata");
@@ -379,6 +385,7 @@ bool importSurfaceMesh(const std::filesystem::path &path,
         bool hasDepth = false;
         for (const auto *cells : {&triangles, &quads}) {
             for (const Cell &cell : *cells) {
+                lineNo = cell.line;
                 const auto face = candidate.mesh.faceCount();
                 candidate.faceIds.push_back(sms ? cell.id : std::to_string(face));
                 candidate.regionTags.push_back(cell.tag);
@@ -396,9 +403,12 @@ bool importSurfaceMesh(const std::filesystem::path &path,
                 candidate.mesh.faceNodeOffsets.push_back(static_cast<int64_t>(candidate.mesh.faceNodes.size()));
             }
         }
+        lineNo = 0;
         if (!hasDepth) candidate.initialDepth.clear();
         if (candidate.sourceSections.contains("[2D_BOUNDARY_CONDITIONS]")) {
+            size_t boundaryRow = 0;
             for (const auto &jsonRow : candidate.sourceSections["[2D_BOUNDARY_CONDITIONS]"]) {
+                lineNo = boundaryLines[boundaryRow++];
                 const auto row = jsonRow.get<std::vector<std::string>>();
                 if (row.size() < 3) throw std::invalid_argument("boundary needs cell, edge and type");
                 const int64_t face = integer(row[0]), edge = integer(row[1]);
@@ -414,6 +424,7 @@ bool importSurfaceMesh(const std::filesystem::path &path,
                 if (row.size() > 5 && row[5] != "*") boundary.group = row[5];
                 candidate.boundaries.push_back(std::move(boundary));
             }
+            lineNo = 0;
         }
         candidate.provenance = Json{{"source", path.filename().string()},
             {"source_fingerprint", fingerprint(text)}, {"format", sms ? "SMS-2DM" : "SWMM-2D"},
@@ -426,7 +437,8 @@ bool importSurfaceMesh(const std::filesystem::path &path,
         message.clear();
         return true;
     } catch (const std::exception &error) {
-        message = "surface mesh line " + std::to_string(lineNo) + ": " + error.what();
+        message = (lineNo ? "surface mesh line " + std::to_string(lineNo) + ": "
+                          : std::string("surface mesh: ")) + error.what();
         return false;
     }
 }

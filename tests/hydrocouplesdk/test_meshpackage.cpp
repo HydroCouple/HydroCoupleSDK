@@ -109,6 +109,38 @@ TEST(MeshPackage, RoundTripsManifestAndArgumentWithTamperDetection) {
 }
 #endif
 
+// Records checked after the whole file is read must still be reported at
+// the line they came from, not at the file's last line; a refusal that
+// comes from no line (a misspelled unit option) must not claim line 0.
+TEST(MeshPackage, ErrorsFoundAfterReadingNameTheOffendingLine) {
+    MeshPackage package;
+    std::string message;
+    const std::string vertices = "[2D_VERTICES]\n0 0 -5\n1 0 -5\n0 1 -5\n1 1 -5\n"; // lines 1-5
+    const std::string tail = "[2D_OPTIONS]\nMANNING 0.03\n";
+    EXPECT_FALSE(importSurfaceMesh(source("late_unknown_node.2dm",
+        vertices + "[2D_TRIANGLES]\n0 1 2 0.03\n1 3 9 0.03\n2 1 3 0.03\n" + tail),
+        options(), package, message));
+    EXPECT_EQ(message, "surface mesh line 8: cell references unknown node id");
+    EXPECT_FALSE(importSurfaceMesh(source("late_negative_depth.2dm",
+        vertices + "[2D_TRIANGLES]\n0 1 2 0.03 -0.5\n2 1 3 0.03\n" + tail),
+        options(), package, message));
+    EXPECT_EQ(message, "surface mesh line 7: negative roughness or depth");
+    EXPECT_FALSE(importSurfaceMesh(source("late_boundary.2dm",
+        vertices + "[2D_TRIANGLES]\n0 1 2 0.03\n2 1 3 0.03\n"
+        "[2D_BOUNDARY_CONDITIONS]\n0 0 WALL\n5 0 WALL\n0 7 WALL\n1 0\n" + tail),
+        options(), package, message));
+    EXPECT_EQ(message, "surface mesh line 11: boundary cell out of range");
+    EXPECT_FALSE(importSurfaceMesh(source("late_boundary_edge.2dm",
+        vertices + "[2D_TRIANGLES]\n0 1 2 0.03\n2 1 3 0.03\n"
+        "[2D_BOUNDARY_CONDITIONS]\n0 7 WALL\n" + tail),
+        options(), package, message));
+    EXPECT_EQ(message, "surface mesh line 10: boundary local edge out of range");
+    auto misspelled = options();
+    misspelled.horizontalUnits = "furlong";
+    EXPECT_FALSE(importSurfaceMesh(source("misspelled_unit.2dm", mixed), misspelled, package, message));
+    EXPECT_EQ(message, "surface mesh: unsupported length unit 'furlong'; use m, ft or us-survey-ft");
+}
+
 TEST(MeshPackage, DeclaredUnitsMustAgreeWithImportAndHeadersArePreserved) {
     auto opt = options();
     MeshPackage package;
