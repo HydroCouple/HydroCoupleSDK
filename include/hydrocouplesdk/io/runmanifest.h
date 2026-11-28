@@ -337,8 +337,10 @@ public:
      *   the component is an ITimeModelComponent with one;
      * - for an IPolyhedralSurfaceComponentDataItem, the surface's mesh view
      *   is written once per surface to
-     *   "geometry_\<uuid\>_\<n\>.json" (schema "hc.recorded-mesh/1.0") beside
-     *   the manifest, and \c geometry names it with the entity axis, plus
+     *   "geometry_\<stem\>_\<n\>.json" (schema "hc.recorded-mesh/1.0") beside
+     *   the manifest, \<stem\> being the manifest's file name without its
+     *   extension, so writing the same manifest again overwrites these
+     *   files; \c geometry names the file with the entity axis, plus
      *   the layer axis and the recorded interface elevations for a layered
      *   item; \c location is set from the item.
      * Entries for vertical-coordinate slices (see verticalFieldId()) are

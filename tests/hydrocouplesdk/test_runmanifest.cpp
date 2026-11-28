@@ -11,13 +11,16 @@
 #include "hydrocouplesdk/io/csvwriter.h"
 #include "hydrocouplesdk/io/iothread.h"
 #include "hydrocouplesdk/io/snapshot.h"
+#include "hydrocouplesdk/component/abstractmodelcomponent.h"
 #include "hydrocouplesdk/data/exchangeitems1d.h"
 #include "hydrocouplesdk/core/dimension.h"
 #include "hydrocouplesdk/core/valuedefinition.h"
+#include "hydrocouplesdk/spatial/meshadapters.h"
 
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <set>
 
 using namespace HydroCouple;
 using namespace HydroCouple::SDK;
@@ -297,4 +300,168 @@ TEST(RunStatusTest, NamesRoundTrip)
     }
     RunStatus unused{};
     EXPECT_FALSE(runStatusFromName("aborted", unused));
+}
+
+// ── Geometry files ────────────────────────────────────────────────────────
+
+namespace {
+
+//! A face output that carries its mesh, as a mesh model's outputs do; the
+//! recorder writes such a mesh to a geometry file beside the manifest.
+class FaceOutput final
+    : public Output1DDouble,
+      public virtual HydroCouple::Spatial::IPolyhedralSurfaceComponentDataItem
+{
+public:
+    FaceOutput(Dimension *faces, ValueDefinition *quantity,
+               HydroCouple::IModelComponent *component, MeshDefinition mesh)
+        : Output1DDouble("depth", faces, static_cast<int>(mesh.faceCount()),
+                         quantity, component),
+          m_faces(faces),
+          m_surface(SDK::Spatial::polyhedralSurfaceFromMesh(mesh), std::move(mesh))
+    {}
+
+    [[nodiscard]] HydroCouple::Spatial::MeshLocation location() const override
+    {
+        return HydroCouple::Spatial::MeshLocation::Face;
+    }
+    [[nodiscard]] HydroCouple::Spatial::SpatialDataType meshDataType()
+        const override
+    {
+        return HydroCouple::Spatial::SpatialDataType::Scalar;
+    }
+    [[nodiscard]] HydroCouple::Spatial::IPolyhedralSurface *
+    polyhedralSurface() const override
+    {
+        return const_cast<SDK::Spatial::PolyhedralSurfaceAdapter *>(&m_surface);
+    }
+    [[nodiscard]] HydroCouple::IDimension *entityDimension() const override
+    {
+        return m_faces;
+    }
+    [[nodiscard]] HydroCouple::Spatial::VectorBasis vectorBasis() const override
+    {
+        return HydroCouple::Spatial::VectorBasis::Unknown;
+    }
+
+private:
+    Dimension                             *m_faces;
+    SDK::Spatial::PolyhedralSurfaceAdapter m_surface;
+};
+
+//! A component with one FaceOutput over a two-triangle mesh.
+class MeshComponent final : public AbstractModelComponent
+{
+public:
+    explicit MeshComponent(std::string_view id) : AbstractModelComponent(id) {}
+
+    std::vector<std::string> validate() override { return {}; }
+    void prepare() override {}
+    void update(const std::vector<HydroCouple::IOutput *> & = {}) override {}
+    void finish() override {}
+
+    FaceOutput *depth = nullptr;
+
+protected:
+    void createArguments() override {}
+    bool initializeArguments(std::string &message) override
+    {
+        message.clear();
+        return true;
+    }
+    void createInputs() override {}
+    void createOutputs() override
+    {
+        MeshDefinition mesh;
+        mesh.meshName        = "mesh2d";
+        mesh.nodeX           = {0.0, 1.0, 1.0, 0.0};
+        mesh.nodeY           = {0.0, 0.0, 1.0, 1.0};
+        mesh.nodeZ           = {0.0, 0.0, 0.0, 0.0};
+        mesh.faceNodeOffsets = {0, 3, 6};
+        mesh.faceNodes       = {0, 1, 3, 1, 2, 3};
+        m_quantity.reset(Quantity::unitLess("Depth"));
+        depth = new FaceOutput(&m_faces, m_quantity.get(), this, std::move(mesh));
+        addOutput(depth);
+    }
+    void initializeFailureCleanUp() override {}
+
+private:
+    Dimension                 m_faces{"faces", "Faces"};
+    std::unique_ptr<Quantity> m_quantity;
+};
+
+//! Records one CSV run of a MeshComponent to \p manifest.
+void recordMeshRun(const std::filesystem::path &manifest)
+{
+    MeshComponent component("mesh-model");
+    component.initialize();
+    ASSERT_NE(component.depth, nullptr);
+
+    auto writer = std::make_shared<CSVWriter>(manifest.parent_path() /
+                                              (manifest.stem().string() + ".csv"));
+    RunRecorder recorder;
+    recorder.addWriter(writer);
+    recorder.addComponent(&component);
+
+    IOThread io(4);
+    io.addWriter(writer);
+    ASSERT_TRUE(io.start());
+    Snapshot snapshot(100.0);
+    std::string message;
+    ASSERT_TRUE(snapshot.capture(*component.depth, message)) << message;
+    ASSERT_TRUE(io.enqueue(std::move(snapshot)));
+    io.finish();
+    ASSERT_EQ(io.errorCode(), 0) << io.errorMessage();
+
+    ASSERT_TRUE(recorder.finishToFile(manifest, message)) << message;
+}
+
+//! The names of the geometry files in \p directory.
+std::set<std::string> geometryFiles(const std::filesystem::path &directory)
+{
+    std::set<std::string> names;
+    for (const auto &file : std::filesystem::directory_iterator(directory))
+    {
+        const std::string name = file.path().filename().string();
+        if (name.rfind("geometry_", 0) == 0)
+            names.insert(name);
+    }
+    return names;
+}
+
+//! The geometry file \p manifest names for its one result.
+std::string recordedGeometry(const std::filesystem::path &manifest)
+{
+    RunManifest read;
+    std::string message;
+    EXPECT_TRUE(RunManifest::read(manifest, read, message)) << message;
+    if (read.results.size() != 1 || !read.results[0].geometry.is_object())
+        return {};
+    return read.results[0].geometry.value("artifact", std::string());
+}
+
+} // namespace
+
+// A run recorded again to the same manifest replaces its geometry file
+// rather than adding one per run, and a second manifest in the directory
+// keeps its own.
+TEST(RunRecorderTest, RerunningAManifestReplacesItsGeometryFile)
+{
+    const auto directory = artifactDir() / "geometry-rerun";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+
+    for (int run = 0; run < 3; ++run)
+        recordMeshRun(directory / "run.json");
+    EXPECT_EQ(geometryFiles(directory),
+              (std::set<std::string>{"geometry_run_0.json"}));
+    EXPECT_EQ(recordedGeometry(directory / "run.json"), "geometry_run_0.json");
+
+    recordMeshRun(directory / "other.json");
+    EXPECT_EQ(geometryFiles(directory),
+              (std::set<std::string>{"geometry_other_0.json",
+                                     "geometry_run_0.json"}));
+    EXPECT_EQ(recordedGeometry(directory / "run.json"), "geometry_run_0.json");
+    EXPECT_EQ(recordedGeometry(directory / "other.json"),
+              "geometry_other_0.json");
 }

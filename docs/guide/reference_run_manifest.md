@@ -132,7 +132,7 @@ Written by `finishToFile()` for an output that is a `HydroCouple::Spatial::IPoly
 
 | Field | Type | Required (schema) | Meaning |
 | --- | --- | --- | --- |
-| `artifact` | string | yes | Recorded mesh file, relative to the manifest; one file per surface, named "geometry_UUID_N.json". |
+| `artifact` | string | yes | Recorded mesh file, relative to the manifest; one file per surface, named "geometry_STEM_N.json" after the manifest's file name (STEM, without its extension) and overwritten when that manifest is written again. |
 | `entity_axis` | integer ≥ 1 | yes | Position of the mesh-entity dimension in `shape` (0 is time). |
 | `layer_axis` | integer ≥ 1 | no | Position of the layer dimension, for layered items. |
 | `vertical` | object, a `results[]` entry | no | The recorded layer interface elevations of a layered item: Float64, shape `{ levels, columns, layers + 1 }`. |

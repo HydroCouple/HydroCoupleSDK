@@ -457,7 +457,10 @@ bool RunRecorder::finishToFile(const std::filesystem::path &path,
                       {"text",ref->srText()},{"units",int(ref->distanceUnits())},
                       {"vertical_authority",ref->verticalAuthName()},{"vertical_id",ref->verticalAuthSRID()},
                       {"vertical_text",ref->verticalSrText()},{"vertical_units",int(ref->verticalDistanceUnits())}};
-                const std::string name="geometry_"+generateUUID()+"_"+std::to_string(geometries.size())+".json";
+                // Named after the manifest: recording the run again overwrites
+                // the file instead of adding one per run, and another manifest
+                // in the directory keeps its own.
+                const std::string name="geometry_"+path.stem().string()+"_"+std::to_string(geometries.size())+".json";
                 std::ofstream out(path.parent_path()/name);out<<g.dump();out.close();
                 if (!out) {message="could not write recorded geometry";return false;}
                 geometries.emplace(surface,name);

@@ -353,7 +353,9 @@ At the end, after `IOThread::finish()`:
   an `epoch_julian_day` taken from the simulation period of the component, when it is a
   `HydroCouple::Temporal::ITimeModelComponent` that has one; and,
   for a mesh-located item (`IPolyhedralSurfaceComponentDataItem`), a recorded mesh file beside the
-  manifest and a `geometry` block naming it. It then writes the manifest.
+  manifest and a `geometry` block naming it. The mesh files are named after the manifest
+  (`geometry_run_0.json` for `run.json`), so a run recorded again to the same manifest overwrites
+  them instead of adding a set per run. It then writes the manifest.
 
 Call one of them once: each call appends the outcomes and catalogs again. Give `finishToFile()` a
 path with a directory part. A bare file name such as "run.json" fails with
