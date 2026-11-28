@@ -154,9 +154,10 @@ public:
      *
      * `.yaml`/`.yml` (exact, lower-case extension) converts through
      * yaml-cpp when the SDK was built with it (otherwise fails with a clear
-     * message); every other extension is parsed as JSON. YAML scalars
-     * become the narrowest faithful JSON value: boolean, then 64-bit
-     * integer, then double, then string.
+     * message); every other extension is parsed as JSON. A quoted YAML
+     * scalar, or one tagged !!str, becomes a JSON string; any other scalar
+     * the narrowest faithful JSON value: boolean, then 64-bit integer, then
+     * double, then string.
      *
      * Before parsing, the document directory becomes the absolute parent
      * of \p path, so relative \@uri references, sidecar references (when

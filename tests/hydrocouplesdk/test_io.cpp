@@ -498,6 +498,76 @@ TEST(ModelInitializerYaml, YamlFileWithoutSupportFailsClearly)
     EXPECT_NE(message.find("yaml"), std::string::npos);
 }
 
+// A quoted YAML scalar, or one tagged !!str, is a string whatever it reads
+// as: a quoted schema_version is accepted, and quoted ids keep their zeros.
+TEST(ModelInitializerYaml, QuotedAndStrTaggedScalarsStayStrings)
+{
+    if (!ModelInitializer::yamlSupported())
+        GTEST_SKIP() << "built without yaml-cpp";
+
+    IOTestComponent component("upstream");
+    ModelInitializer initializer(
+        [&](const std::string &id) -> IModelComponent * {
+            return id == "upstream" ? &component : nullptr;
+        });
+    const auto path = artifactPath("io_composition_quoted.yaml");
+    {
+        std::ofstream file(path);
+        file << "schema_version: \"1.1\"\n"
+                "metadata:\n"
+                "  id: \"001\"\n"
+                "  caption: 'on'\n"
+                "  description: !!str 2.5\n"
+                "  author: !!str true\n"
+                "components:\n"
+                "  - id: upstream\n"
+                "    arguments:\n"
+                "      coeffs: { values: [0.5, 2] }\n";
+    }
+    std::string message;
+    ASSERT_TRUE(initializer.initializeFromFile(path, message)) << message;
+    EXPECT_DOUBLE_EQ((*component.coeffs)[1], 2.0);
+
+    const nlohmann::json document = initializer.serialize({"upstream"}, message);
+    ASSERT_FALSE(document.is_null()) << message;
+    EXPECT_EQ(document["schema_version"], "1.1");
+    EXPECT_EQ(document["metadata"]["id"], "001");
+    EXPECT_EQ(document["metadata"]["caption"], "on");
+    EXPECT_EQ(document["metadata"]["description"], "2.5");
+    EXPECT_EQ(document["metadata"]["author"], "true");
+}
+
+// Plain scalars keep the narrowest-type rule: a plain 1.1, 001 or on is a
+// number or a boolean, which a string field refuses.
+TEST(ModelInitializerYaml, PlainScalarsKeepTheNarrowestType)
+{
+    if (!ModelInitializer::yamlSupported())
+        GTEST_SKIP() << "built without yaml-cpp";
+
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {"schema_version: 1.1\n", "\"schema_version\" must be a string"},
+        {"metadata:\n  id: 001\n", "metadata.id must be a string"},
+        {"metadata:\n  caption: on\n", "metadata.caption must be a string"}};
+    int index = 0;
+    for (const auto &[head, refusal] : cases)
+    {
+        IOTestComponent component("upstream");
+        ModelInitializer initializer(
+            [&](const std::string &id) -> IModelComponent * {
+                return id == "upstream" ? &component : nullptr;
+            });
+        const auto path =
+            artifactPath("io_composition_plain_" + std::to_string(index++) + ".yaml");
+        {
+            std::ofstream file(path);
+            file << head << "components:\n  - id: upstream\n";
+        }
+        std::string message;
+        EXPECT_FALSE(initializer.initializeFromFile(path, message)) << head;
+        EXPECT_NE(message.find(refusal), std::string::npos) << message;
+    }
+}
+
 // ── End to end: initializer → snapshots → IOThread → CSV ──────────────────
 
 TEST(IOEndToEnd, ComposeCaptureWriteVerify)

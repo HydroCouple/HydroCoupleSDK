@@ -1,9 +1,8 @@
 # The same composition as composition.json, in YAML. ModelInitializer
 # converts YAML to JSON before validating, so both read identically.
-# schema_version is left out: the YAML conversion turns any scalar that
-# reads as a number into a JSON number, quoted or not, and the parser
-# requires a string. Without it the document is read as 1.0, which
-# accepts the @from binding below.
+# schema_version is quoted: a quoted scalar stays a string, while a plain
+# 1.1 would become a number, which the parser refuses.
+schema_version: "1.1"
 metadata:
   caption: Chapter 12 initializer example
 components:

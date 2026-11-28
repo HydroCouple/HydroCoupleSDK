@@ -44,8 +44,9 @@ T *findById(const std::vector<T *> &items, const std::string &id)
  * Converts a yaml-cpp node to the equivalent nlohmann::json value, so
  * argument implementations only ever see JSON.
  *
- * A scalar becomes the first of boolean, 64-bit integer, double or string
- * that decodes it; sequences and maps convert recursively (map keys as
+ * A quoted scalar, or one tagged !!str, becomes a string; any other
+ * scalar the first of boolean, 64-bit integer, double or string that
+ * decodes it. Sequences and maps convert recursively (map keys as
  * strings); null and undefined nodes become JSON null.
  *
  * \param[in] node The YAML node.
@@ -59,7 +60,11 @@ nlohmann::json yamlToJson(const YAML::Node &node)
         return nullptr;
     case YAML::NodeType::Scalar:
     {
-        // Try the narrowest faithful representation.
+        // yaml-cpp tags a quoted scalar "!" (non-specific) and a plain one
+        // "?"; quoting, like !!str, is how a document says "string".
+        if (node.Tag() == "!" || node.Tag() == "tag:yaml.org,2002:str")
+            return node.as<std::string>();
+        // Otherwise try the narrowest faithful representation.
         if (bool b; YAML::convert<bool>::decode(node, b))
             return b;
         if (int64_t i; YAML::convert<int64_t>::decode(node, i))

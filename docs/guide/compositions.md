@@ -83,16 +83,16 @@ JSON. Without yaml-cpp, a YAML file fails with the message listed under
 @ref sdk_guide_compositions_diagnostics "Diagnostics"; `ModelInitializer::yamlSupported()` tells a
 host in advance.
 
-The conversion turns each YAML scalar into the narrowest JSON value that reads it: a boolean,
-then a 64-bit integer, then a double, and only then a string. Quoting does not change this: the
-conversion does not see YAML quotes. Two consequences matter in practice:
+The conversion turns a quoted YAML scalar, or one tagged `!!str`, into a JSON string, whatever it
+reads as. Every other (plain) scalar becomes the narrowest JSON value that reads it: a boolean, then
+a 64-bit integer, then a double, and only then a string. So quote a value that must stay a string:
 
-- `schema_version: "1.1"` becomes the number 1.1, and the parser refuses it ("\"schema_version\"
-  must be a string"). Leave `schema_version` out of YAML documents. A document without it is read
-  as 1.0, and 1.0 documents may use every 1.1 feature, argument bindings included (the parser does
-  not gate features by version).
-- A string argument value that looks like a number or a boolean (a gauge id `"0042"`, a flag
-  `"yes"`) arrives at the argument as a number or a boolean. Use JSON for such values.
+- `schema_version: "1.1"` is the string the parser requires; a plain `schema_version: 1.1` is the
+  number 1.1, and the parser refuses it ("\"schema_version\" must be a string"). A document
+  without `schema_version` is read as 1.0, and 1.0 documents may use every 1.1 feature, argument
+  bindings included (the parser does not gate features by version).
+- A string argument value that looks like a number or a boolean (a gauge id `0042`, a flag `yes`)
+  arrives at the argument as a number or a boolean unless it is quoted (`"0042"`, `"yes"`).
 
 The YAML file of the second example, `ch12_model_initializer/composition.yaml`, shows the form:
 
@@ -678,7 +678,7 @@ log. Messages that name a document element use its path, `components["id"]` for 
 | Message | Cause | Fix |
 | --- | --- | --- |
 | Composition document must be a JSON object | The root is an array, a string or a number. | Make the root an object. |
-| "schema_version" must be a string (e.g. "1.0") | A numeric version, often from YAML. | Quote it in JSON; leave it out of YAML. |
+| "schema_version" must be a string (e.g. "1.0") | A numeric version, such as an unquoted YAML `1.1`. | Quote it. |
 | Unsupported composition schema_version "X"; this SDK reads version 1.x | The major version is not 1. | Use a 1.x document or a newer SDK. |
 | "metadata" must be an object | | |
 | metadata.KEY must be a string | A metadata field of another type. | |
