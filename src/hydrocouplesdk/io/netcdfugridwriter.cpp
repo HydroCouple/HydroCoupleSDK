@@ -578,18 +578,19 @@ int NetCDFUGRIDWriter::initialize()
 
     if (impl.layered())
     {
-        // Layer centers are the midpoints of the interfaces, which is what
-        // the bounds attribute written above says they are.
-        std::vector<double> centres;
-        centres.reserve(impl.interfaceSigma.size() - 1);
+        // Layer centers are the midpoints of the interfaces, which is how
+        // readVerticalCoordinate() rebuilds the interfaces from the centers
+        // when a file holds only those.
+        std::vector<double> centers;
+        centers.reserve(impl.interfaceSigma.size() - 1);
 
         for (size_t layer = 0; layer + 1 < impl.interfaceSigma.size(); ++layer)
         {
-            centres.push_back(0.5 * (impl.interfaceSigma[layer]
+            centers.push_back(0.5 * (impl.interfaceSigma[layer]
                                      + impl.interfaceSigma[layer + 1]));
         }
 
-        HC_NC_CHECK(nc_put_var_double(impl.ncid, sigmaVar, centres.data()),
+        HC_NC_CHECK(nc_put_var_double(impl.ncid, sigmaVar, centers.data()),
                     impl.error, 59);
         HC_NC_CHECK(nc_put_var_double(impl.ncid, interfaceVar,
                                       impl.interfaceSigma.data()),
