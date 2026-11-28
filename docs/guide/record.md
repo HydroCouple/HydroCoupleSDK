@@ -277,7 +277,14 @@ process-wide library lock now provide.
 
 `setVerticalCoordinate(interfaceSigma, depth, surface)`, called before `initialize()`, turns the
 file into a layered one: the topology stays two-dimensional and a CF `ocean_sigma_coordinate`
-describes the water column over each face (@ref sdk_guide_mesh_packages shows it). Codes: 50
+describes the water column over each face (@ref sdk_guide_mesh_packages shows it).
+`addLayeredField(itemId, units, standardName)` registers a field on those layers: a face field whose
+snapshot slice holds faces × layers values, face-major with the layer fastest (layer 0 at the
+surface), written as a (time, `MESH_nFaces`, `MESH_nLayers`) variable with `coordinates`
+"MESH_layer_sigma", chunked one level by up to 4096 faces by every layer. `initialize()` refuses a
+layered field in a file without a vertical coordinate (code 58). Its catalog entry is shaped
+`{ levels, faces, layers }` with dimensions `{ "time", "face", "MESH_nLayers" }`, and the NetCDF
+result reader serves it by any rank-3 hyperslab. Codes: 50
 invalid mesh, 51 file creation, 52 to 59 definitions and static values, 60 time write, 61 a missing
 field, 62 a wrong element count, 63 an unsupported kind, 64 a field write, 65 closing. The NetCDF
 library's own message is in `errorMessage()`.
@@ -657,9 +664,9 @@ simulation additionally needs the model's state and restart support from its com
 | 42, 43 | GeoPackage | inserting a value row or committing a transaction failed |
 | 44, 45 | GeoPackage | the final commit or the summary failed |
 | 50 | NetCDF | the mesh fails validation |
-| 51 to 59 | NetCDF | the failing NetCDF call and nc_strerror() text (58 also "field 'ID' registered on a LOCATION location, but the mesh has none") |
+| 51 to 59 | NetCDF | the failing NetCDF call and nc_strerror() text (58 also "field 'ID' registered on a LOCATION location, but the mesh has none" and "layered field 'ID' needs a vertical coordinate: call setVerticalCoordinate() before initialize()") |
 | 60, 64 | NetCDF | writing the time value or a field failed |
-| 61, 62, 63 | NetCDF | missing field, wrong element count, unsupported kind (same texts as HDF5) |
+| 61, 62, 63 | NetCDF | missing field, wrong element count, unsupported kind (same texts as HDF5; a layered field's count message ends "times L layers") |
 | 65 | NetCDF | nc_close failed |
 
 ### Manifests

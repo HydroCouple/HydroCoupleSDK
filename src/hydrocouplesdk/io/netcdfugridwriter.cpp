@@ -57,7 +57,9 @@ struct NetCDFUGRIDWriter::Impl
         std::string  units;        //!< CF units attribute ("" writes none).
         std::string  standardName; //!< CF standard_name attribute ("" writes none).
         int          varId = -1;   //!< NetCDF variable id after initialize().
-        int64_t      count = 0; //!< Values per time level.
+        int64_t      count = 0; //!< Location count (faces for a layered field).
+        bool         layered = false; //!< Registered with addLayeredField().
+        int64_t      layers  = 1; //!< Values per location: the layer count when layered.
     };
 
     std::filesystem::path path;   //!< Destination file.
@@ -180,6 +182,19 @@ void NetCDFUGRIDWriter::addField(const std::string &itemId,
     field.location     = location;
     field.units        = units;
     field.standardName = standardName;
+    m_impl->fields.push_back(std::move(field));
+}
+
+void NetCDFUGRIDWriter::addLayeredField(const std::string &itemId,
+                                        const std::string &units,
+                                        const std::string &standardName)
+{
+    Impl::Field field;
+    field.itemId       = itemId;
+    field.location     = MeshLocation::Face;
+    field.units        = units;
+    field.standardName = standardName;
+    field.layered      = true;
     m_impl->fields.push_back(std::move(field));
 }
 
@@ -410,12 +425,14 @@ int NetCDFUGRIDWriter::initialize()
     // self-describing: it names the three variables an elevation is built
     // from, so a reader needs no agreement with this writer about names.
     int sigmaVar = -1, interfaceVar = -1, depthVar = -1, surfaceVar = -1;
+    int layerDim = -1; // also the last dimension of the layered fields
+    const std::string sigmaName = mesh.meshName + "_layer_sigma";
 
     if (impl.layered())
     {
         const size_t layers = impl.interfaceSigma.size() - 1;
 
-        int layerDim = -1, interfaceDim = -1;
+        int interfaceDim = -1;
         HC_NC_CHECK(nc_def_dim(impl.ncid,
                                (mesh.meshName + "_nLayers").c_str(), layers,
                                &layerDim),
@@ -425,7 +442,6 @@ int NetCDFUGRIDWriter::initialize()
                                layers + 1, &interfaceDim),
                     impl.error, 53);
 
-        const std::string sigmaName = mesh.meshName + "_layer_sigma";
         const std::string interfaceName = mesh.meshName + "_interface_sigma";
         const std::string depthName = mesh.meshName + "_depth";
         const std::string surfaceName = mesh.meshName + "_eta";
@@ -502,10 +518,32 @@ int NetCDFUGRIDWriter::initialize()
                          " location, but the mesh has none";
             return 58;
         }
-        const int dims[2] = {impl.timeDim, impl.locationDim(field.location)};
-        HC_NC_CHECK(nc_def_var(impl.ncid, field.itemId.c_str(), NC_DOUBLE, 2,
-                               dims, &field.varId),
+        if (field.layered && !impl.layered())
+        {
+            impl.error = "layered field '" + field.itemId +
+                         "' needs a vertical coordinate: call "
+                         "setVerticalCoordinate() before initialize()";
+            return 58;
+        }
+        field.layers = field.layered
+                           ? static_cast<int64_t>(impl.interfaceSigma.size()) - 1
+                           : 1;
+        const int dims[3] = {impl.timeDim, impl.locationDim(field.location),
+                             layerDim};
+        HC_NC_CHECK(nc_def_var(impl.ncid, field.itemId.c_str(), NC_DOUBLE,
+                               field.layered ? 3 : 2, dims, &field.varId),
                     impl.error, 58);
+        if (field.layered)
+        {
+            // One time level of up to 4096 faces, all their layers, per
+            // chunk: a level is written whole, and a column read whole.
+            const size_t chunks[3] = {
+                1, static_cast<size_t>(std::min<int64_t>(field.count, 4096)),
+                static_cast<size_t>(field.layers)};
+            HC_NC_CHECK(nc_def_var_chunking(impl.ncid, field.varId,
+                                            NC_CHUNKED, chunks),
+                        impl.error, 58);
+        }
         HC_NC_CHECK(nc_def_var_deflate(impl.ncid, field.varId, /*shuffle=*/1,
                                        /*deflate=*/1, kDeflateLevel),
                     impl.error, 58);
@@ -520,6 +558,10 @@ int NetCDFUGRIDWriter::initialize()
         if (!field.standardName.empty())
             HC_NC_CHECK(putVarText(field.varId, "standard_name",
                                    field.standardName),
+                        impl.error, 58);
+        // The auxiliary coordinate that places the values in the column.
+        if (field.layered)
+            HC_NC_CHECK(putVarText(field.varId, "coordinates", sigmaName),
                         impl.error, 58);
     }
 
@@ -645,18 +687,23 @@ int NetCDFUGRIDWriter::write(const Snapshot &snapshot)
                          " is missing registered field '" + field.itemId + "'";
             return 61;
         }
-        if (slice->elementCount() != field.count)
+        const int64_t values = field.count * field.layers;
+        if (slice->elementCount() != values)
         {
             impl.error = "field '" + field.itemId + "' has " +
                          std::to_string(slice->elementCount()) +
                          " elements; the mesh " +
                          Impl::locationName(field.location) + " count is " +
-                         std::to_string(field.count);
+                         std::to_string(field.count) +
+                         (field.layered ? " times " +
+                                              std::to_string(field.layers) +
+                                              " layers"
+                                        : std::string());
             return 62;
         }
 
-        impl.staging.resize(static_cast<size_t>(field.count));
-        for (int64_t i = 0; i < field.count; ++i)
+        impl.staging.resize(static_cast<size_t>(values));
+        for (int64_t i = 0; i < values; ++i)
         {
             double value = 0.0;
             switch (slice->kind)
@@ -680,8 +727,11 @@ int NetCDFUGRIDWriter::write(const Snapshot &snapshot)
             impl.staging[static_cast<size_t>(i)] = value;
         }
 
-        const size_t start[2] = {level, 0};
-        const size_t count[2] = {1, static_cast<size_t>(field.count)};
+        // A layered slice is face-major with the layer fastest, the order
+        // of the (time, face, layer) variable.
+        const size_t start[3] = {level, 0, 0};
+        const size_t count[3] = {1, static_cast<size_t>(field.count),
+                                 static_cast<size_t>(field.layers)};
         HC_NC_CHECK(nc_put_vara_double(impl.ncid, field.varId, start, count,
                                        impl.staging.data()),
                     impl.error, 64);
@@ -729,6 +779,11 @@ std::vector<ResultEntry> NetCDFUGRIDWriter::catalog() const
         entry.shape       = {static_cast<int64_t>(m_impl->timeLevels),
                              field.count};
         entry.dimensions  = {"time", meshLocationName(field.location)};
+        if (field.layered)
+        {
+            entry.shape.push_back(field.layers);
+            entry.dimensions.push_back(m_impl->mesh.meshName + "_nLayers");
+        }
         entry.units       = field.units;
         entry.description = field.standardName;
         entry.mesh        = m_impl->mesh.meshName;

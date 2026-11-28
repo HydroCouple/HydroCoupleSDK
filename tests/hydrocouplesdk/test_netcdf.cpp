@@ -432,3 +432,163 @@ TEST(NetCDFUGRIDWriterTest, RunsBehindIOThread)
     EXPECT_EQ(timeLength, 5u);
     nc_close(ncid);
 }
+
+// ── Layered fields ────────────────────────────────────────────────────────
+
+namespace {
+
+/*!
+ * \brief Values of the layered test field: 100 per level, 10 per face and
+ *        1 per layer, so every value says where it belongs.
+ */
+double layeredValue(int level, int face, int layer)
+{
+    return 100.0 * level + 10.0 * face + layer;
+}
+
+/*!
+ * \brief Writes three levels of a two-layer face field ("temperature") and
+ *        a 2-D face field ("flow") over the two-triangle mesh.
+ */
+std::filesystem::path writeLayeredLevels(const std::string &fileName,
+                                         std::vector<ResultEntry> &catalog)
+{
+    const auto path = artifactPath(fileName);
+    std::filesystem::remove(path);
+
+    NetCDFUGRIDWriter writer(path, twoTriangleMesh());
+    writer.setCoordinateUnits("m", "m");
+    writer.setVerticalCoordinate({0.0, -0.25, -1.0}, {10.0, 12.0}, {0.5, 0.25});
+    writer.addLayeredField("temperature", "degC", "sea_water_temperature");
+    writer.addField("flow", MeshLocation::Face, "m3 s-1");
+    EXPECT_EQ(writer.initialize(), 0) << writer.errorMessage();
+
+    for (int level = 0; level < 3; ++level)
+    {
+        Snapshot snapshot(2451545.0 + level);
+        std::vector<double> values;
+        for (int face = 0; face < 2; ++face)
+            for (int layer = 0; layer < 2; ++layer)
+                values.push_back(layeredValue(level, face, layer));
+        FieldSlice layered = doubleField("temperature", values);
+        layered.shape = {2, 2}; // { face, layer }
+        snapshot.addField(std::move(layered));
+        snapshot.addField(doubleField("flow", {level * 1.0, level * 2.0}));
+        EXPECT_EQ(writer.write(snapshot), 0) << writer.errorMessage();
+    }
+    EXPECT_EQ(writer.finalize(), 0) << writer.errorMessage();
+    catalog = writer.catalog();
+    return path;
+}
+
+} // namespace
+
+// A layered field is (time, face, layer) over the sigma coordinate, and the
+// result reader serves it back value for value, by any hyperslab.
+TEST(NetCDFUGRIDWriterTest, LayeredFieldRoundTripsThroughTheResultReader)
+{
+    std::vector<ResultEntry> catalog;
+    const auto path = writeLayeredLevels("io_ugrid_layered.nc", catalog);
+
+    ASSERT_EQ(catalog.size(), 2u);
+    const ResultEntry &entry = catalog[0];
+    EXPECT_EQ(entry.itemId, "temperature");
+    EXPECT_EQ(entry.shape, (std::vector<int64_t>{3, 2, 2}));
+    EXPECT_EQ(entry.dimensions,
+              (std::vector<std::string>{"time", "face", "mesh2d_nLayers"}));
+    EXPECT_EQ(entry.location, MeshLocation::Face);
+    EXPECT_EQ(entry.mesh, "mesh2d");
+    EXPECT_EQ(entry.units, "degC");
+    EXPECT_EQ(catalog[1].shape, (std::vector<int64_t>{3, 2}));
+
+    int ncid = -1;
+    ASSERT_EQ(openForRead(path, ncid), NC_NOERR);
+    int variable = -1;
+    ASSERT_EQ(nc_inq_varid(ncid, "temperature", &variable), NC_NOERR);
+    int rank = 0;
+    int dims[NC_MAX_VAR_DIMS] = {};
+    ASSERT_EQ(nc_inq_var(ncid, variable, nullptr, nullptr, &rank, dims,
+                         nullptr),
+              NC_NOERR);
+    ASSERT_EQ(rank, 3);
+    const char *names[3] = {"time", "mesh2d_nFaces", "mesh2d_nLayers"};
+    for (int d = 0; d < 3; ++d)
+    {
+        char name[NC_MAX_NAME + 1] = {};
+        EXPECT_EQ(nc_inq_dimname(ncid, dims[d], name), NC_NOERR);
+        EXPECT_STREQ(name, names[d]);
+    }
+    EXPECT_EQ(readTextAttribute(ncid, variable, "coordinates"),
+              "mesh2d_layer_sigma");
+    EXPECT_EQ(readTextAttribute(ncid, variable, "mesh"), "mesh2d");
+    EXPECT_EQ(readTextAttribute(ncid, variable, "location"), "face");
+    nc_close(ncid);
+
+    std::string message;
+    auto reader = createResultReader("netcdf_ugrid", message);
+    ASSERT_TRUE(reader) << message;
+    ASSERT_TRUE(reader->open(path, message)) << message;
+
+    // Every value.
+    std::vector<double> all(12, -1.0);
+    const int64_t allShape[3] = {3, 2, 2};
+    BufferDescriptor into;
+    into.data  = all.data();
+    into.kind  = DataKind::Float64;
+    into.rank  = 3;
+    into.shape = allShape;
+    const int64_t start[3] = {0, 0, 0};
+    ASSERT_TRUE(reader->read(entry, start, allShape, into, message)) << message;
+    for (int level = 0; level < 3; ++level)
+        for (int face = 0; face < 2; ++face)
+            for (int layer = 0; layer < 2; ++layer)
+                EXPECT_EQ(all[static_cast<size_t>((level * 2 + face) * 2 + layer)],
+                          layeredValue(level, face, layer))
+                    << "level " << level << " face " << face << " layer "
+                    << layer;
+
+    // Face 1's column at the last two levels.
+    std::vector<double> column(4, -1.0);
+    const int64_t columnStart[3] = {1, 1, 0};
+    const int64_t columnCount[3] = {2, 1, 2};
+    into.data  = column.data();
+    into.shape = columnCount;
+    ASSERT_TRUE(reader->read(entry, columnStart, columnCount, into, message))
+        << message;
+    EXPECT_EQ(column, (std::vector<double>{layeredValue(1, 1, 0),
+                                           layeredValue(1, 1, 1),
+                                           layeredValue(2, 1, 0),
+                                           layeredValue(2, 1, 1)}));
+
+    std::vector<double> times;
+    ASSERT_TRUE(reader->readTimes(entry, times, message)) << message;
+    EXPECT_EQ(times, (std::vector<double>{2451545.0, 2451546.0, 2451547.0}));
+}
+
+TEST(NetCDFUGRIDWriterTest, LayeredFieldNeedsAVerticalCoordinate)
+{
+    NetCDFUGRIDWriter writer(artifactPath("io_ugrid_layered_flat.nc"),
+                             twoTriangleMesh());
+    writer.addLayeredField("temperature");
+    EXPECT_EQ(writer.initialize(), 58);
+    EXPECT_NE(writer.errorMessage().find("setVerticalCoordinate"),
+              std::string::npos)
+        << writer.errorMessage();
+    (void)writer.finalize();
+}
+
+TEST(NetCDFUGRIDWriterTest, LayeredFieldNeedsFacesTimesLayersValues)
+{
+    NetCDFUGRIDWriter writer(artifactPath("io_ugrid_layered_short.nc"),
+                             twoTriangleMesh());
+    writer.setVerticalCoordinate({0.0, -0.25, -1.0}, {10.0, 12.0}, {0.5, 0.25});
+    writer.addLayeredField("temperature");
+    ASSERT_EQ(writer.initialize(), 0) << writer.errorMessage();
+
+    Snapshot snapshot(2451545.0);
+    snapshot.addField(doubleField("temperature", {1.0, 2.0})); // one per face
+    EXPECT_EQ(writer.write(snapshot), 62);
+    EXPECT_NE(writer.errorMessage().find("times 2 layers"), std::string::npos)
+        << writer.errorMessage();
+    (void)writer.finalize();
+}

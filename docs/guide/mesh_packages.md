@@ -357,7 +357,10 @@ finds it by its values), `MESH_depth` and `MESH_eta` over (time, face, standard 
 midpoints of consecutive interfaces. The surface may hold several time levels, one run of
 face-count values per level; a length that is not a whole number of levels writes none. The file
 is layered only when at least two interfaces and a depth are given, and the writer does not check
-the values: give interfaces from 0 to -1 and one depth per face.
+the values: give interfaces from 0 to -1 and one depth per face. Fields on the layers are
+registered with `addLayeredField(itemId, units, standardName)`: each is written over (time,
+`MESH_nFaces`, `MESH_nLayers`) with `coordinates` "MESH_layer_sigma", from snapshot slices of faces ×
+layers values, face-major with layer 0 (the surface) fastest (@ref sdk_guide_record).
 
 `readVerticalCoordinate(path, meshName, timeIndex, vertical, message)` finds the coordinate by what
 it is: the first variable whose standard name is `ocean_sigma_coordinate` or `ocean_s_coordinate`

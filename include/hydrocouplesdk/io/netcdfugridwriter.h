@@ -40,7 +40,10 @@
  * \c ocean_sigma_coordinate, with \c formula_terms and
  * \c computed_standard_name "altitude"), \c MESH_interface_sigma (found by
  * its values: CF \c bounds would be (layers, 2)), \c MESH_depth and
- * \c MESH_eta (time, face; \c sea_surface_height_above_geoid).
+ * \c MESH_eta (time, face; \c sea_surface_height_above_geoid), and one
+ * double variable per registered layered field over (time, \c MESH_nFaces,
+ * \c MESH_nLayers), with \c coordinates "MESH_layer_sigma", chunked one
+ * level by up to 4096 faces by every layer and deflated at level 4.
  *
  * MeshPackage files (writeMeshPackage()) are written by this class with no
  * fields.
@@ -67,9 +70,10 @@ namespace HydroCouple::SDK::IO {
  *
  * Fields are registered before initialize(); each snapshot must then carry
  * every registered field (matched by FieldSlice::itemId) with exactly
- * location-count elements. Values of any fixed-width numeric DataKind are
- * converted to double on write through a reused staging buffer. Fields of
- * a snapshot that were not registered are ignored.
+ * location-count elements (faces × layers for a layered field). Values of
+ * any fixed-width numeric DataKind are converted to double on write through
+ * a reused staging buffer. Fields of a snapshot that were not registered
+ * are ignored.
  *
  * \threadsafety Driven exclusively by the IOThread (see IOutputWriter).
  * Each library call also holds ioLibraryMutex(), so writers on other
@@ -110,6 +114,32 @@ public:
     void addField(const std::string &itemId, MeshLocation location,
                   const std::string &units = "",
                   const std::string &standardName = "");
+
+    /*!
+     * \brief Registers a time-varying layered face field before
+     *        initialize().
+     *
+     * The values sit on the layers of the sigma coordinate given to
+     * setVerticalCoordinate(), which initialize() requires; faces are the
+     * only location, since the coordinate's depth and surface are per face.
+     * Each snapshot's slice holds faces × layers values, face-major with
+     * the layer fastest (layer 0 at the surface), and is written as one
+     * (time, \c MESH_nFaces, \c MESH_nLayers) level. The variable names the
+     * sigma coordinate in its \c coordinates attribute.
+     *
+     * \param[in] itemId       FieldSlice::itemId to match in snapshots
+     *                         (also the variable name).
+     * \param[in] units        CF \c units attribute ("" omits it); also the
+     *                         catalog entry's units.
+     * \param[in] standardName CF \c standard_name attribute ("" omits it);
+     *                         also the catalog entry's description.
+     *
+     * Registering after initialize() adds a field with no variable, and the
+     * next write() fails on it.
+     */
+    void addLayeredField(const std::string &itemId,
+                         const std::string &units = "",
+                         const std::string &standardName = "");
 
     // ── IOutputWriter ─────────────────────────────────────────────────────
 
@@ -175,7 +205,8 @@ public:
      *         global attributes, 53 a dimension, 54 the topology variable,
      *         55 a coordinate variable, 56 connectivity or vertical
      *         coordinate variables, 57 the time variable, 58 a field (also
-     *         when it is on a location the mesh has none of), 59 leaving
+     *         when it is on a location the mesh has none of, or is a layered
+     *         field in a file without a vertical coordinate), 59 leaving
      *         define mode or writing the static values. The NetCDF message
      *         is in errorMessage().
      */
@@ -187,9 +218,10 @@ public:
      * \param[in] snapshot The time level; must carry every registered field.
      * \return 0 on success; nonzero on missing/mis-sized fields or NetCDF
      *         failure: 60 the time value, 61 a registered field is missing,
-     *         62 a field's element count differs from its location count, 63
-     *         an unsupported kind, 64 a field value write. The level counts
-     *         toward the catalog even when the write fails.
+     *         62 a field's element count differs from its location count
+     *         (faces × layers for a layered field), 63 an unsupported kind,
+     *         64 a field value write. The level counts toward the catalog
+     *         even when the write fails.
      */
     [[nodiscard]] int write(const Snapshot &snapshot) override;
 
@@ -212,12 +244,14 @@ public:
 
     /*!
      * \brief Catalog of the variables written: one entry per field, shaped
-     *        { time, locationCount }, carrying mesh name and location.
+     *        { time, locationCount }, or { time, faces, layers } for a
+     *        layered field, carrying mesh name and location.
      *
      * \return Entries in registration order with format "netcdf_ugrid",
-     *         kind Float64, dimensions { "time", location }, the field's
-     *         units and standard name (as description), and the recorded
-     *         time bounds in units "julian_day".
+     *         kind Float64, dimensions { "time", location } (a layered field
+     *         adds "MESH_nLayers"), the field's units and standard name (as
+     *         description), and the recorded time bounds in units
+     *         "julian_day".
      */
     [[nodiscard]] std::vector<ResultEntry> catalog() const override;
 
