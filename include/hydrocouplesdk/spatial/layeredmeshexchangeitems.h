@@ -108,6 +108,36 @@ struct LayeredMeshFacets
     Dimension                                  layerDimension;  //!< Dimension 1, "layers" (role Layer).
 };
 
+/*!
+ * \brief Holds the facets of a layered mesh item in a base class of their
+ *        own (the base-from-member idiom).
+ *
+ * AbstractOutput and AbstractInput take pointers to the two dimensions in
+ * their constructors. A data member is constructed only after every base,
+ * so the items list this class first among their bases: the facets then
+ * exist before the pointers to them are taken.
+ */
+struct LayeredMeshFacetsBase
+{
+    /*!
+     * \brief Builds the facets.
+     * \param[in] surface    The plan surface (borrowed; may be nullptr).
+     * \param[in] vertical   The vertical coordinate (borrowed; should not be
+     *                       null).
+     * \param[in] objectType Where the values sit; names the entity dimension.
+     * \param[in] dataType   Structure of each value.
+     */
+    LayeredMeshFacetsBase(HydroCouple::Spatial::IPolyhedralSurface *surface,
+                          HydroCouple::Spatial::IVerticalCoordinate *vertical,
+                          LayeredMeshFacets::MeshLocation objectType,
+                          HydroCouple::Spatial::SpatialDataType dataType)
+        : m_facets(surface, vertical, objectType, dataType)
+    {
+    }
+
+    LayeredMeshFacets m_facets; //!< Geometry associations and dimensions.
+};
+
 } // namespace detail
 
 /*!
@@ -123,7 +153,8 @@ struct LayeredMeshFacets
  * \tparam T Element type.
  */
 template <typename T>
-class LayeredMeshOutput : public AbstractOutput,
+class LayeredMeshOutput : private detail::LayeredMeshFacetsBase,
+                          public AbstractOutput,
                           public ComponentDataItem2D<T>,
                           public virtual HydroCouple::Spatial::ILayeredMeshComponentDataItem
 {
@@ -153,10 +184,10 @@ public:
                       HydroCouple::Spatial::SpatialDataType dataType,
                       int entityCount, int layerCount,
                       ValueDefinition *valueDef, HydroCouple::IModelComponent *mc)
-        : AbstractOutput(id, {&m_facets.entityDimension, &m_facets.layerDimension},
+        : detail::LayeredMeshFacetsBase(surface, vertical, objectType, dataType),
+          AbstractOutput(id, {&m_facets.entityDimension, &m_facets.layerDimension},
                          valueDef, mc),
-          Store(entityCount, layerCount),
-          m_facets(surface, vertical, objectType, dataType)
+          Store(entityCount, layerCount)
     {
     }
 
@@ -297,9 +328,6 @@ public:
      * component that needs pull-side refresh overrides this.
      */
     void updateValues() override {}
-
-private:
-    detail::LayeredMeshFacets m_facets; //!< Geometry associations and dimensions.
 };
 
 /*!
@@ -314,7 +342,8 @@ private:
  * \tparam T Element type.
  */
 template <typename T>
-class LayeredMeshInput : public AbstractInput,
+class LayeredMeshInput : private detail::LayeredMeshFacetsBase,
+                         public AbstractInput,
                          public ComponentDataItem2D<T>,
                          public virtual HydroCouple::Spatial::ILayeredMeshComponentDataItem
 {
@@ -343,10 +372,10 @@ public:
                      HydroCouple::Spatial::SpatialDataType dataType, int entityCount,
                      int layerCount, ValueDefinition *valueDef,
                      HydroCouple::IModelComponent *mc)
-        : AbstractInput(id, {&m_facets.entityDimension, &m_facets.layerDimension},
+        : detail::LayeredMeshFacetsBase(surface, vertical, objectType, dataType),
+          AbstractInput(id, {&m_facets.entityDimension, &m_facets.layerDimension},
                         valueDef, mc),
-          Store(entityCount, layerCount),
-          m_facets(surface, vertical, objectType, dataType)
+          Store(entityCount, layerCount)
     {
     }
 
@@ -594,9 +623,6 @@ public:
      * the store directly in the component's update, to use the values.
      */
     void applyData() override {}
-
-private:
-    detail::LayeredMeshFacets m_facets; //!< Geometry associations and dimensions.
 };
 
 //! The exported double-valued layered mesh output.
