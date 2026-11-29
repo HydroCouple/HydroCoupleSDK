@@ -377,6 +377,27 @@ target_link_libraries(HydroCoupleSDK
         $<$<BOOL:${USE_KOKKOS}>:Kokkos::kokkos>
 )
 
+# The statically linked dependencies are implementation details, but their
+# objects were compiled with default visibility, so the linker re-exported
+# every one of them from the shared library: 23,000 GDAL, PROJ and yaml-cpp
+# symbols beside the SDK's own. A consumer that links a GDAL of its own then
+# binds to this one at link time and reads its objects through the layout of
+# another version. The export list (cmake/exported_symbols.txt on Apple
+# platforms, the version script exported_symbols.map elsewhere on Unix) keeps
+# the SDK's own symbols and the NetCDF and HDF5 C APIs, which the test suite
+# reads the library's files through, and hides the rest.
+if(APPLE)
+    set(_hydrocouplesdk_exports ${CMAKE_CURRENT_SOURCE_DIR}/cmake/exported_symbols.txt)
+    set_property(TARGET HydroCoupleSDK APPEND PROPERTY LINK_DEPENDS ${_hydrocouplesdk_exports})
+    target_link_options(HydroCoupleSDK PRIVATE
+        "LINKER:-exported_symbols_list,${_hydrocouplesdk_exports}")
+elseif(UNIX)
+    set(_hydrocouplesdk_exports ${CMAKE_CURRENT_SOURCE_DIR}/cmake/exported_symbols.map)
+    set_property(TARGET HydroCoupleSDK APPEND PROPERTY LINK_DEPENDS ${_hydrocouplesdk_exports})
+    target_link_options(HydroCoupleSDK PRIVATE
+        "LINKER:--version-script=${_hydrocouplesdk_exports}")
+endif()
+
 # The IO backends below are PRIVATE and stay that way. HydroCoupleSDK is a
 # SHARED library, and CMake does not put a shared library's PRIVATE
 # dependencies into its exported link interface, so none of these reach a
