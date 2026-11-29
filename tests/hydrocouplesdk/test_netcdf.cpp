@@ -357,6 +357,36 @@ TEST(NetCDFUGRIDWriterTest, NodeCoordinatesCarryTheGivenUnits)
     nc_close(ncid);
 }
 
+// CF-1.11 units_metadata says whether a temperature is a value on the scale
+// or a difference; the writer cannot tell from the units, so the host passes
+// it, and a field registered without one carries none.
+TEST(NetCDFUGRIDWriterTest, UnitsMetadataIsWrittenWhenGiven)
+{
+    const auto path = artifactPath("io_ugrid_units_metadata.nc");
+    std::filesystem::remove(path);
+
+    NetCDFUGRIDWriter writer(path, twoTriangleMesh());
+    writer.addField("temperature", MeshLocation::Face, "degC", "sea_water_temperature",
+                    "temperature: on_scale");
+    writer.addField("flow", MeshLocation::Face, "m3 s-1");
+    ASSERT_EQ(writer.initialize(), 0) << writer.errorMessage();
+    Snapshot snapshot(2451545.0);
+    snapshot.addField(doubleField("temperature", {12.0, 14.0}));
+    snapshot.addField(doubleField("flow", {1.0, 2.0}));
+    ASSERT_EQ(writer.write(snapshot), 0) << writer.errorMessage();
+    ASSERT_EQ(writer.finalize(), 0) << writer.errorMessage();
+
+    int ncid = -1;
+    ASSERT_EQ(openForRead(path, ncid), NC_NOERR);
+    int temperature = -1, flow = -1;
+    ASSERT_EQ(nc_inq_varid(ncid, "temperature", &temperature), NC_NOERR);
+    ASSERT_EQ(nc_inq_varid(ncid, "flow", &flow), NC_NOERR);
+    EXPECT_EQ(readTextAttribute(ncid, temperature, "units_metadata"), "temperature: on_scale");
+    size_t length = 0;
+    EXPECT_NE(nc_inq_attlen(ncid, flow, "units_metadata", &length), NC_NOERR);
+    nc_close(ncid);
+}
+
 TEST(NetCDFUGRIDWriterTest, ConnectivityIsPackedWithStartIndexZero)
 {
     const auto path = writeThreeLevels("io_ugrid.nc");

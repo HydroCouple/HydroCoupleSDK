@@ -83,6 +83,7 @@ struct NetCDFUGRIDWriter::Impl
         MeshLocation location = MeshLocation::Node; //!< Mesh location of the values.
         std::string  units;        //!< CF units attribute ("" writes none).
         std::string  standardName; //!< CF standard_name attribute ("" writes none).
+        std::string  unitsMetadata; //!< CF units_metadata attribute ("" writes none).
         int          varId = -1;   //!< NetCDF variable id after initialize().
         int64_t      count = 0; //!< Location count (faces for a layered field).
         bool         layered = false; //!< Registered with addLayeredField().
@@ -209,25 +210,29 @@ NetCDFUGRIDWriter::~NetCDFUGRIDWriter()
 void NetCDFUGRIDWriter::addField(const std::string &itemId,
                                  MeshLocation location,
                                  const std::string &units,
-                                 const std::string &standardName)
+                                 const std::string &standardName,
+                                 const std::string &unitsMetadata)
 {
     Impl::Field field;
-    field.itemId       = itemId;
-    field.location     = location;
-    field.units        = units;
-    field.standardName = standardName;
+    field.itemId        = itemId;
+    field.location      = location;
+    field.units         = units;
+    field.standardName  = standardName;
+    field.unitsMetadata = unitsMetadata;
     m_impl->fields.push_back(std::move(field));
 }
 
 void NetCDFUGRIDWriter::addLayeredField(const std::string &itemId,
                                         const std::string &units,
-                                        const std::string &standardName)
+                                        const std::string &standardName,
+                                        const std::string &unitsMetadata)
 {
     Impl::Field field;
-    field.itemId       = itemId;
-    field.location     = MeshLocation::Face;
-    field.units        = units;
-    field.standardName = standardName;
+    field.itemId        = itemId;
+    field.location      = MeshLocation::Face;
+    field.units         = units;
+    field.standardName  = standardName;
+    field.unitsMetadata = unitsMetadata;
     field.layered      = true;
     m_impl->fields.push_back(std::move(field));
 }
@@ -638,6 +643,10 @@ int NetCDFUGRIDWriter::initialize()
         if (!field.standardName.empty())
             HC_NC_CHECK(putVarText(field.varId, "standard_name",
                                    field.standardName),
+                        impl.error, 58);
+        if (!field.unitsMetadata.empty())
+            HC_NC_CHECK(putVarText(field.varId, "units_metadata",
+                                   field.unitsMetadata),
                         impl.error, 58);
         // The auxiliary coordinate that places the values in the column.
         if (field.layered)

@@ -110,13 +110,19 @@ public:
      *                         catalog entry's units.
      * \param[in] standardName CF \c standard_name attribute ("" omits it);
      *                         also the catalog entry's description.
+     * \param[in] unitsMetadata CF-1.11 \c units_metadata attribute ("" omits
+     *                         it), for example "temperature: on_scale" for a
+     *                         temperature or "temperature: difference" for a
+     *                         temperature change; the writer cannot tell
+     *                         them apart from \p units, so the host says.
      *
      * Registering after initialize() adds a field with no variable, and the
      * next write() fails on it.
      */
     void addField(const std::string &itemId, MeshLocation location,
                   const std::string &units = "",
-                  const std::string &standardName = "");
+                  const std::string &standardName = "",
+                  const std::string &unitsMetadata = "");
 
     /*!
      * \brief Registers a time-varying layered face field before
@@ -136,13 +142,19 @@ public:
      *                         catalog entry's units.
      * \param[in] standardName CF \c standard_name attribute ("" omits it);
      *                         also the catalog entry's description.
+     * \param[in] unitsMetadata CF-1.11 \c units_metadata attribute ("" omits
+     *                         it), for example "temperature: on_scale" for a
+     *                         temperature or "temperature: difference" for a
+     *                         temperature change; the writer cannot tell
+     *                         them apart from \p units, so the host says.
      *
      * Registering after initialize() adds a field with no variable, and the
      * next write() fails on it.
      */
     void addLayeredField(const std::string &itemId,
                          const std::string &units = "",
-                         const std::string &standardName = "");
+                         const std::string &standardName = "",
+                         const std::string &unitsMetadata = "");
 
     /*!
      * \brief Names the component whose outputs the fields are.

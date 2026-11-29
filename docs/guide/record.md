@@ -281,7 +281,11 @@ count, 23 an unsupported kind, 24 a field append. `finalize()` always returns 0.
 @ref HydroCouple::SDK::IO::NetCDFUGRIDWriter writes the same layout through the NetCDF-4 API, with
 named dimensions (`time` unlimited, `MESH_nNodes`, `MESH_nFaces`, `MESH_maxFaceNodes`,
 `MESH_nEdges`, `Two`), all three node coordinates listed in `node_coordinates`, and fields shuffled
-and deflated at level 4. Fields are registered and matched exactly as for HDF5. It supersedes the
+and deflated at level 4. Fields are registered and matched exactly as for HDF5, except that
+`addField()` and `addLayeredField()` take an optional last argument, the CF-1.11 `units_metadata`
+attribute ("" writes none): the host passes "temperature: on_scale" for a temperature or
+"temperature: difference" for a temperature change, which the writer cannot tell apart from the
+units. It supersedes the
 legacy `threadsafenetcdf` module, whose critical sections the single-writer IO thread and the
 process-wide library lock now provide.
 
