@@ -1,0 +1,123 @@
+# ============================================================================
+# hydrocouplesdk — the HydroCouple SDK as a binary wheel
+# ============================================================================
+#
+# The wheel carries the SDK's C++ headers (with the HydroCouple interface
+# headers they include), its shared libraries and its CMake package, so a
+# component can be built against `pip install hydrocouplesdk`:
+#
+#   find_package(HydroCoupleSDK 2.0 CONFIG REQUIRED)
+#
+# scikit-build-core projects find it automatically (the cmake.prefix entry
+# point below); anything else passes the prefix by hand:
+#
+#   cmake -S . -B build -DCMAKE_PREFIX_PATH="$(python -m hydrocouplesdk --prefix)"
+#
+# There is no Python extension module, so one py3-none wheel is built per
+# platform. Build locally from a full checkout:
+#
+#   pip wheel ./python                       # system NetCDF/HDF5/SQLite/yaml-cpp
+#   VCPKG_ROOT=~/vcpkg pip wheel ./python    # vcpkg manifest mode, as CI does
+#
+# The release workflow is .github/workflows/release_wheels.yml.
+# ============================================================================
+
+[build-system]
+requires = ["scikit-build-core>=0.11"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "hydrocouplesdk"
+dynamic = ["version"]
+description = "Prebuilt HydroCouple SDK: C++ headers, shared libraries and a CMake package for building HydroCouple v2 components"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Caleb Buahin" }]
+keywords = ["hydrocouple", "coupling", "component", "hydrology", "water resources", "cmake", "sdk"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Topic :: Scientific/Engineering :: Hydrology",
+    "Topic :: Software Development :: Libraries",
+]
+
+[project.urls]
+Homepage = "https://www.hydrocouple.org"
+Documentation = "https://hydrocouple.github.io/HydroCoupleSDK/"
+Repository = "https://github.com/HydroCouple/HydroCoupleSDK"
+Changelog = "https://github.com/HydroCouple/HydroCoupleSDK/blob/master/CHANGELOG.md"
+
+# scikit-build-core adds every cmake.prefix entry to CMAKE_PREFIX_PATH, so a
+# downstream scikit-build-core project that lists hydrocouplesdk in its build
+# requirements finds the SDK with no extra flags.
+[project.entry-points."cmake.prefix"]
+hydrocouplesdk = "hydrocouplesdk"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.24"
+cmake.build-type = "Release"
+ninja.make-fallback = true
+build-dir = "build/{wheel_tag}"
+# No extension module: the wheel is py3-none-<platform>.
+wheel.py-api = "py3"
+wheel.packages = ["hydrocouplesdk"]
+# The CMake install prefix is the package directory, so the SDK's usual
+# include/, lib/ (and bin/ on Windows) and share/ land in hydrocouplesdk/.
+# Only wheels are published: the SDK's C++ sources are one directory up, so an
+# sdist built from here could not build.
+wheel.install-dir = "hydrocouplesdk"
+
+# The version is single-sourced from the SDK's CMakeLists.txt:
+# project(VERSION 2.0.0) plus HYDROCOUPLESDK_VERSION_SUFFIX "-beta.1" gives
+# 2.0.0-beta.1, which the metadata normalizes to PEP 440 (2.0.0b1).
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "../CMakeLists.txt"
+regex = '(?s)project\(\s*HydroCoupleSDK\s+VERSION\s+(?P<base>[0-9]+\.[0-9]+\.[0-9]+).*?set\(HYDROCOUPLESDK_VERSION_SUFFIX\s+"(?P<suffix>[^"]*)"\)'
+result = "{base}{suffix}"
+
+# ============================================================================
+# cibuildwheel (read from this file: package-dir is ./python)
+# ============================================================================
+# One wheel per platform, built by a single interpreter. The IO backends come
+# from vcpkg in manifest mode (../vcpkg.json at its builtin-baseline) as static
+# archives absorbed into the SDK libraries, so the wheel holds only
+# HydroCoupleSDK and HydroCoupleTools and its CMake package needs no other
+# package at find time.
+[tool.cibuildwheel]
+build = "cp312-*"
+skip = "*-musllinux_*"
+archs = ["native"]
+build-verbosity = 1
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+# The tests build and run a small C++ consumer against the installed wheel.
+test-requires = ["pytest", "packaging", "cmake>=3.24", "ninja"]
+test-command = "pytest {package}/tests -v"
+
+[tool.cibuildwheel.linux]
+# vcpkg is cloned and bootstrapped inside the manylinux container; the
+# binary cache (VCPKG_BINARY_SOURCES, set by the workflow) lives on the host
+# under /host so actions/cache can keep it between runs.
+before-all = "bash {package}/scripts/cibw_before_all_linux.sh"
+environment = { VCPKG_ROOT = "/opt/vcpkg", VCPKG_FORCE_SYSTEM_BINARIES = "1", CMAKE_POLICY_VERSION_MINIMUM = "3.5" }
+environment-pass = ["VCPKG_BINARY_SOURCES"]
+
+[tool.cibuildwheel.macos]
+# VCPKG_ROOT and VCPKG_BINARY_SOURCES come from the runner's environment.
+environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
+[tool.cibuildwheel.windows]
+# Nothing for delvewheel to do: there is no extension module, and the
+# x64-windows-static-md triplet leaves no third-party DLLs to bundle.
+repair-wheel-command = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

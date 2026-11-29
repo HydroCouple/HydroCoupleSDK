@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2014-2026 Caleb Buahin
+#
+# python/CMakeLists.txt — builds the hydrocouplesdk wheel (scikit-build-core).
+#
+# Adds the SDK one directory up and installs it into the wheel's package
+# directory: headers (with the HydroCouple interface headers they include),
+# the HydroCoupleSDK and HydroCoupleTools shared libraries, the CMake package
+# and the composition schemas. scikit-build-core sets the install prefix to
+# site-packages/hydrocouplesdk (wheel.install-dir in pyproject.toml).
+#
+# Environment and cache variables honoured:
+#   VCPKG_ROOT                vcpkg checkout; its toolchain is loaded in
+#                             manifest mode against ../vcpkg.json
+#   HYDROCOUPLE_INCLUDE_DIR   HydroCouple interface headers; otherwise
+#                             ../HydroCouple/include (a checkout inside this
+#                             repository, as CI makes) or ../../HydroCouple/include
+#                             (sibling checkouts)
+#   CMAKE_ARGS                extra -D flags, e.g. -DUSE_HDF5=OFF for a local
+#                             build without HDF5
+
+cmake_minimum_required(VERSION 3.24)
+
+# ── vcpkg (must precede project(), which loads the toolchain) ─────────────
+if(NOT DEFINED CACHE{VCPKG_MANIFEST_DIR})
+    set(VCPKG_MANIFEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." CACHE PATH
+        "Directory holding the SDK's vcpkg.json")
+endif()
+if(NOT DEFINED CACHE{VCPKG_MANIFEST_FEATURES})
+    set(VCPKG_MANIFEST_FEATURES "hdf5;netcdf;geopackage;tools" CACHE STRING
+        "vcpkg features the wheel is built with")
+endif()
+# Static third-party archives everywhere: they are absorbed into the SDK's
+# shared libraries, so the wheel carries no other library and its CMake
+# package resolves no other package. vcpkg's Linux and macOS defaults are
+# already static; Windows needs the static-md triplet (static libraries, the
+# DLL C runtime that the SDK itself uses).
+if(NOT DEFINED VCPKG_TARGET_TRIPLET AND CMAKE_HOST_WIN32)
+    set(VCPKG_TARGET_TRIPLET "x64-windows-static-md" CACHE STRING "vcpkg target triplet")
+endif()
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE AND DEFINED ENV{VCPKG_ROOT})
+    set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
+        CACHE FILEPATH "vcpkg toolchain (from VCPKG_ROOT)")
+endif()
+
+project(hydrocouplesdk_wheel LANGUAGES C CXX)
+
+# ── The SDK configuration a wheel ships ───────────────────────────────────
+# Cache defaults, not FORCEd: CMAKE_ARGS can still override any of them.
+set(BUILD_TESTS     OFF CACHE BOOL "Build unit tests")
+set(BUILD_EXAMPLES  OFF CACHE BOOL "Build runnable examples")
+set(BUILD_DOCS      OFF CACHE BOOL "Build Doxygen documentation")
+set(BUILD_TOOLS     ON  CACHE BOOL "Build HydroCouple Tools library")
+set(USE_NETCDF      ON  CACHE BOOL "Build with NetCDF support")
+set(USE_HDF5        ON  CACHE BOOL "Build with HDF5 support")
+set(USE_GEOPACKAGE  ON  CACHE BOOL "Build with GeoPackage (SQLite) output")
+# GDAL, MPI and Kokkos would become find_dependency() calls in the installed
+# package, and LibTorch is build-tree only, so none of them ships here.
+set(USE_GDAL        OFF CACHE BOOL "Build with GDAL support (raster IO)")
+set(USE_MPI         OFF CACHE BOOL "Build with MPI support")
+set(USE_KOKKOS      OFF CACHE BOOL "Build the Kokkos device backend")
+set(USE_OPENMP      OFF CACHE BOOL "Build with OpenMP support")
+set(HYDROCOUPLESDK_WITH_TORCH OFF CACHE BOOL "Build the optional LibTorch layer")
+# A release artifact uses the pinned MeshKit tag, never a local checkout.
+set(MESHKIT_REQUIRE_PINNED ON CACHE BOOL "Fetch the pinned MeshKit tag")
+
+# lib/, not lib64/ (manylinux is RHEL-based), so the layout is the same on
+# every platform and hydrocouplesdk.get_cmake_dir() needs no probing.
+set(CMAKE_INSTALL_LIBDIR lib CACHE PATH "Object code libraries (lib)")
+set(CMAKE_INSTALL_BINDIR bin CACHE PATH "User executables and DLLs (bin)")
+set(CMAKE_INSTALL_INCLUDEDIR include CACHE PATH "C header files (include)")
+set(CMAKE_INSTALL_DATADIR share CACHE PATH "Read-only data (share)")
+
+# nlohmann/json.hpp is included by public SDK headers. A found nlohmann_json
+# package would become a find_dependency() of the installed SDK; without it
+# the SDK installs the single header beside its own, so the wheel is
+# self-contained.
+set(CMAKE_DISABLE_FIND_PACKAGE_nlohmann_json ON)
+
+# ── HydroCouple interface headers ─────────────────────────────────────────
+if(NOT HYDROCOUPLE_INCLUDE_DIR AND DEFINED ENV{HYDROCOUPLE_INCLUDE_DIR})
+    set(HYDROCOUPLE_INCLUDE_DIR "$ENV{HYDROCOUPLE_INCLUDE_DIR}")
+endif()
+if(NOT HYDROCOUPLE_INCLUDE_DIR)
+    foreach(_hc_candidate
+            "${CMAKE_CURRENT_SOURCE_DIR}/../HydroCouple/include"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../HydroCouple/include")
+        if(NOT HYDROCOUPLE_INCLUDE_DIR AND EXISTS "${_hc_candidate}/hydrocouple.h")
+            get_filename_component(HYDROCOUPLE_INCLUDE_DIR "${_hc_candidate}" ABSOLUTE)
+        endif()
+    endforeach()
+endif()
+if(NOT HYDROCOUPLE_INCLUDE_DIR OR NOT EXISTS "${HYDROCOUPLE_INCLUDE_DIR}/hydrocouple.h")
+    message(FATAL_ERROR
+        "hydrocouplesdk: the HydroCouple interface headers were not found.\n"
+        "Check out https://github.com/HydroCouple/HydroCouple beside or inside this "
+        "repository, or set HYDROCOUPLE_INCLUDE_DIR to its include/ directory.")
+endif()
+set(HYDROCOUPLE_INCLUDE_DIR "${HYDROCOUPLE_INCLUDE_DIR}" CACHE PATH
+    "Directory containing the HydroCouple interface headers")
+message(STATUS "hydrocouplesdk: HydroCouple interface headers at ${HYDROCOUPLE_INCLUDE_DIR}")
+
+# ── The SDK ───────────────────────────────────────────────────────────────
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/.." "${CMAKE_CURRENT_BINARY_DIR}/sdk")
+
+# A wheel is a zip and cannot hold symlinks, so the libraries carry no
+# versioned names (VERSION/SOVERSION would add two copies of each). Each
+# library finds its siblings beside itself.
+foreach(_sdk_target HydroCoupleSDK HydroCoupleTools)
+    if(TARGET ${_sdk_target})
+        set_property(TARGET ${_sdk_target} PROPERTY VERSION)
+        set_property(TARGET ${_sdk_target} PROPERTY SOVERSION)
+        if(APPLE)
+            set_property(TARGET ${_sdk_target} PROPERTY INSTALL_RPATH "@loader_path")
+        elseif(UNIX)
+            set_property(TARGET ${_sdk_target} PROPERTY INSTALL_RPATH "$ORIGIN")
+        endif()
+    endif()
+endforeach()
+
+# MeshKit is linked privately and statically into HydroCoupleTools. Its own
+# install rules also add its static archives, headers and CMake package,
+# which no wheel consumer needs; keep only its licenses (Apache-2.0 requires
+# LICENSE and NOTICE beside a binary that carries its code). These rules run
+# after the SDK's (CMP0082).
+install(CODE [[
+    set(_prefix "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}")
+    file(REMOVE_RECURSE "${_prefix}/include/meshkit" "${_prefix}/lib/cmake/MeshKit")
+    file(GLOB _meshkit_archives "${_prefix}/lib/*meshkit*")
+    if(_meshkit_archives)
+        file(REMOVE ${_meshkit_archives})
+    endif()
+]])
+
+# License files for the wheel's .dist-info/licenses: the SDK's own and, when
+# the tools library is built, MeshKit's.
+if(DEFINED SKBUILD_METADATA_DIR)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../License"
+            DESTINATION "${SKBUILD_METADATA_DIR}/licenses" RENAME LICENSE)
+    include(FetchContent)
+    FetchContent_GetProperties(MeshKit SOURCE_DIR _meshkit_source)
+    if(_meshkit_source AND EXISTS "${_meshkit_source}/LICENSE")
+        install(FILES "${_meshkit_source}/LICENSE" "${_meshkit_source}/NOTICE"
+                DESTINATION "${SKBUILD_METADATA_DIR}/licenses/MeshKit")
+    endif()
+endif()

@@ -1,0 +1,13 @@
+# Symbols the HydroCoupleSDK shared library exports on Apple platforms
+# (ld64 -exported_symbols_list; * is a wildcard; the Linux version script
+# exported_symbols.map says the same). Everything the SDK declares lives in
+# namespace HydroCouple, so its mangled names carry the word. Of the
+# statically linked dependencies, the NetCDF and HDF5 C APIs are exported as
+# well: they are C, their layouts do not change between versions, and a
+# process must hold exactly one HDF5 (the SDK's test suite reads the files
+# the library wrote through these). GDAL, PROJ, yaml-cpp and the rest stay
+# inside the library.
+*HydroCouple*
+*hydrocouple*
+_nc_*
+_H5*

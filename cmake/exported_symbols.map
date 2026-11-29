@@ -1,0 +1,12 @@
+/* Symbols the HydroCoupleSDK shared library exports on Linux (GNU ld version
+   script); the Apple export list exported_symbols.txt says the same, and
+   explains the choice. */
+{
+  global:
+    *HydroCouple*;
+    *hydrocouple*;
+    nc_*;
+    H5*;
+  local:
+    *;
+};
