@@ -11,6 +11,24 @@ MAJOR.MINOR must match the interface headers it is built against
 
 ## [Unreleased]
 
+### Added
+
+- `hydrocouplesdk` on PyPI: a binary wheel (`python/`, scikit-build-core) of
+  the SDK's headers with the interface headers they include, the
+  HydroCoupleSDK and HydroCoupleTools shared libraries and the CMake package,
+  built with NetCDF, HDF5, GeoPackage, YAML and the tools library. The IO
+  backends are static and private, so `find_package(HydroCoupleSDK)` from the
+  wheel resolves no other package; scikit-build-core projects find it through
+  a `cmake.prefix` entry point, others through `python -m hydrocouplesdk
+  --prefix`. One py3-none wheel per platform (manylinux_2_28 x86_64/aarch64,
+  macOS 11+ arm64/x86_64, Windows x64); each is tested by building and
+  running a C++ consumer against it.
+- `release_wheels.yml`: a `v*` tag builds the wheels, checks that the tag
+  names the version CMakeLists.txt declares, publishes to PyPI through trusted
+  publishing and creates the GitHub release. A pre-release suffix
+  (`v2.0.0-beta.1`) publishes a PEP 440 pre-release (`2.0.0b1`) and a GitHub
+  pre-release; a bare version publishes a full release.
+
 ## [2.0.0-beta.1] — 2026-11-13
 
 Built against HydroCouple 2.0.0-beta.1 (interface ABI 5). Implements the

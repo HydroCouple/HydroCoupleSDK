@@ -91,6 +91,13 @@ target_link_libraries(my_component PRIVATE HydroCoupleSDK::HydroCoupleSDK)
 
 The package config records how the SDK was built (`HYDROCOUPLESDK_WITH_MPI`, `..._WITH_KOKKOS`, `..._WITH_TOOLS`, …) and resolves the matching dependencies, so an MPI-enabled SDK brings MPI's usage requirements with it.
 
+A prebuilt SDK (NetCDF, HDF5, GeoPackage, YAML and the tools library) is also on PyPI as a binary wheel, which `find_package` uses with no other dependency; see [python/README.md](python/README.md):
+
+```bash
+pip install --pre hydrocouplesdk   # pre-releases (2.0.0b1, ...) need --pre
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$(python -m hydrocouplesdk --prefix)"
+```
+
 ## Documentation
 
 - [SDK developer guide (Doxygen)](https://www.hydrocouple.org/HydroCoupleSDK/guide/)
