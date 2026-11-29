@@ -529,7 +529,7 @@ TEST(NetCDFUGRIDWriterTest, LayeredFieldRoundTripsThroughTheResultReader)
     EXPECT_EQ(catalog[1].componentId, "reservoir");
     EXPECT_EQ(entry.shape, (std::vector<int64_t>{3, 2, 2}));
     EXPECT_EQ(entry.dimensions,
-              (std::vector<std::string>{"time", "face", "mesh2d_nLayers"}));
+              (std::vector<std::string>{"time", "face", "layer"}));
     EXPECT_EQ(entry.location, MeshLocation::Face);
     EXPECT_EQ(entry.mesh, "mesh2d");
     EXPECT_EQ(entry.units, "degC");
@@ -685,7 +685,7 @@ TEST(NetCDFUGRIDWriterTest, TheInterfaceSliceRecordsTheMovingSurface)
     EXPECT_EQ(entry.variable, "mesh2d_interface_z");
     EXPECT_EQ(entry.shape, (std::vector<int64_t>{3, 2, 3}));
     EXPECT_EQ(entry.dimensions,
-              (std::vector<std::string>{"time", "face", "mesh2d_nInterfaces"}));
+              (std::vector<std::string>{"time", "face", "interface"}));
     EXPECT_EQ(entry.location, MeshLocation::Face);
     EXPECT_EQ(entry.units, "m");
 

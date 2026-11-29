@@ -291,12 +291,13 @@ public:
      *
      * \return Entries in registration order with format "netcdf_ugrid",
      *         kind Float64, dimensions { "time", location } (a layered field
-     *         adds "MESH_nLayers"), the field's units and standard name (as
+     *         adds "layer"; catalog dimensions are logical names, not the
+     *         file's MESH_nLayers), the field's units and standard name (as
      *         description), and the recorded time bounds in units
      *         "julian_day". When write() recorded an interface slice, one
      *         more entry under the slice's reserved id: variable
      *         \c MESH_interface_z, shaped { time, faces, interfaces },
-     *         dimensions { "time", "face", "MESH_nInterfaces" }, units "m";
+     *         dimensions { "time", "face", "interface" }, units "m";
      *         RunRecorder::finishToFile() folds it into the layered items.
      */
     [[nodiscard]] std::vector<ResultEntry> catalog() const override;

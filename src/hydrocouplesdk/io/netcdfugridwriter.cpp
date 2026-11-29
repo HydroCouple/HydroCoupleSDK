@@ -932,7 +932,9 @@ std::vector<ResultEntry> NetCDFUGRIDWriter::catalog() const
         if (field.layered)
         {
             entry.shape.push_back(field.layers);
-            entry.dimensions.push_back(m_impl->mesh.meshName + "_nLayers");
+            // Logical names, like every catalog's: the file's own
+            // dimension is MESH_nLayers.
+            entry.dimensions.push_back("layer");
         }
         entry.units       = field.units;
         entry.description = field.standardName;
@@ -963,7 +965,7 @@ std::vector<ResultEntry> NetCDFUGRIDWriter::catalog() const
                              m_impl->mesh.faceCount(),
                              static_cast<int64_t>(m_impl->interfaceSigma.size())};
         entry.dimensions  = {"time", meshLocationName(MeshLocation::Face),
-                             m_impl->mesh.meshName + "_nInterfaces"};
+                             "interface"};
         entry.units       = "m";
         entry.description = "elevation of the layer interfaces, top first";
         entry.mesh        = m_impl->mesh.meshName;

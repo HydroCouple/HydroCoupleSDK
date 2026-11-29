@@ -297,7 +297,8 @@ snapshot slice holds faces × layers values, face-major with the layer fastest (
 surface), written as a (time, `MESH_nFaces`, `MESH_nLayers`) variable with `coordinates`
 "MESH_layer_sigma", chunked one level by up to 4096 faces by every layer. `initialize()` refuses a
 layered field in a file without a vertical coordinate (code 58). Its catalog entry is shaped
-`{ levels, faces, layers }` with dimensions `{ "time", "face", "MESH_nLayers" }`, and the NetCDF
+`{ levels, faces, layers }` with dimensions `{ "time", "face", "layer" }` (logical names, as in every
+catalog; the file's dimension is `MESH_nLayers`), and the NetCDF
 result reader serves it by any rank-3 hyperslab. Codes: 50
 invalid mesh, 51 file creation, 52 to 59 definitions and static values, 60 time write, 61 a missing
 field, 62 a wrong element count, 63 an unsupported kind, 64 a field write, 65 closing. The NetCDF
