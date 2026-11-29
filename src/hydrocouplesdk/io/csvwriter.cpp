@@ -44,17 +44,42 @@ int CSVWriter::write(const Snapshot &snapshot)
     {
         m_firstTime = snapshot.time();
         m_haveTimes = true;
+
+        // An id two components publish is written as <component>/<item>, so
+        // each keeps its own rows; every other id stays bare.
+        std::unordered_map<std::string, std::string> firstComponent;
+        for (const FieldSlice &field : snapshot.fields())
+        {
+            const auto [first, added] =
+                firstComponent.emplace(field.itemId, field.componentId);
+            if (!added && first->second != field.componentId)
+                m_qualified.insert(field.itemId);
+        }
     }
     m_lastTime = snapshot.time();
 
     for (const FieldSlice &field : snapshot.fields())
     {
-        ItemExtent &extent = m_extents[field.itemId];
+        const std::string name =
+            m_qualified.count(field.itemId) != 0 && !field.componentId.empty()
+                ? field.componentId + "/" + field.itemId
+                : field.itemId;
+        ItemExtent &extent = m_extents[name];
         if (extent.timeLevels == 0)
         {
-            m_itemOrder.push_back(field.itemId);
+            m_itemOrder.push_back(name);
             extent.elementShape = field.shape;
             extent.kind         = field.kind;
+            extent.itemId       = field.itemId;
+            extent.componentId  = field.componentId;
+        }
+        else if (extent.componentId != field.componentId)
+        {
+            m_error = "field '" + field.itemId + "' comes from component '" +
+                      field.componentId + "' as well as '" + extent.componentId +
+                      "'; the CSV writer separates components only for an id "
+                      "the first snapshot carries from both";
+            return 4;
         }
         ++extent.timeLevels;
 
@@ -67,7 +92,7 @@ int CSVWriter::write(const Snapshot &snapshot)
                 m_error = "unsupported DataKind for field '" + field.itemId + "'";
                 return 3;
             }
-            m_stream << snapshot.time() << ',' << field.itemId << ',' << i
+            m_stream << snapshot.time() << ',' << name << ',' << i
                      << ',' << value << '\n';
         }
     }
@@ -125,16 +150,20 @@ std::vector<ResultEntry> CSVWriter::catalog() const
     std::vector<ResultEntry> entries;
     entries.reserve(m_itemOrder.size());
 
-    for (const std::string &itemId : m_itemOrder)
+    for (const std::string &name : m_itemOrder)
     {
-        const ItemExtent &extent = m_extents.at(itemId);
+        const ItemExtent &extent = m_extents.at(name);
 
         ResultEntry entry;
-        entry.itemId   = itemId;
+        entry.itemId   = extent.itemId;
         entry.artifact = m_path.filename().string();
         entry.format   = "csv";
-        entry.variable = itemId;
+        entry.variable = name;
         entry.kind     = extent.kind;
+        // A qualified name states its component, so the recorder need not
+        // guess; a bare one is left for it to attribute, as before.
+        if (name != extent.itemId)
+            entry.componentId = extent.componentId;
 
         // Long format stores one row per (time, element): the logical
         // variable is { time, elements... }.

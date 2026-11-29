@@ -10,6 +10,7 @@
 #include "hydrocouplesdk/io/runmanifest.h"
 #include "hydrocouplesdk/io/csvwriter.h"
 #include "hydrocouplesdk/io/iothread.h"
+#include "hydrocouplesdk/io/resultreader.h"
 #include "hydrocouplesdk/io/snapshot.h"
 #include "hydrocouplesdk/component/abstractmodelcomponent.h"
 #include "hydrocouplesdk/data/exchangeitems1d.h"
@@ -464,4 +465,174 @@ TEST(RunRecorderTest, RerunningAManifestReplacesItsGeometryFile)
     EXPECT_EQ(recordedGeometry(directory / "run.json"), "geometry_run_0.json");
     EXPECT_EQ(recordedGeometry(directory / "other.json"),
               "geometry_other_0.json");
+}
+
+// ── Two components with one item id ───────────────────────────────────────
+
+namespace {
+
+//! A component with one "flow" output of \p length values.
+class FlowComponent final : public AbstractModelComponent
+{
+public:
+    FlowComponent(std::string_view id, int length)
+        : AbstractModelComponent(id), m_length(length)
+    {}
+
+    std::vector<std::string> validate() override { return {}; }
+    void prepare() override {}
+    void update(const std::vector<HydroCouple::IOutput *> & = {}) override {}
+    void finish() override {}
+
+    Output1DDouble *flow = nullptr;
+
+protected:
+    void createArguments() override {}
+    bool initializeArguments(std::string &message) override
+    {
+        message.clear();
+        return true;
+    }
+    void createInputs() override {}
+    void createOutputs() override
+    {
+        m_quantity.reset(Quantity::unitLess("Flow"));
+        flow = new Output1DDouble("flow", &m_index, m_length, m_quantity.get(), this);
+        addOutput(flow);
+    }
+    void initializeFailureCleanUp() override {}
+
+private:
+    int                       m_length;
+    Dimension                 m_index{"i", "Index"};
+    std::unique_ptr<Quantity> m_quantity;
+};
+
+//! Every value the CSV reader returns for \p entry of \p path.
+std::vector<double> readBack(const std::filesystem::path &path, const ResultEntry &entry)
+{
+    std::string message;
+    std::unique_ptr<IResultReader> reader = createResultReader(entry.format, message);
+    EXPECT_NE(reader, nullptr) << message;
+    if (!reader || !reader->open(path, message))
+        return {};
+    std::vector<double> values(static_cast<size_t>(entry.elementCount()));
+    std::vector<int64_t> start(entry.shape.size(), 0);
+    BufferDescriptor into;
+    into.data  = values.data();
+    into.kind  = DataKind::Float64;
+    into.rank  = static_cast<int32_t>(entry.shape.size());
+    into.shape = entry.shape.data();
+    into.space = MemorySpace::Host;
+    EXPECT_TRUE(reader->read(entry, start, entry.shape, into, message)) << message;
+    return values;
+}
+
+} // namespace
+
+// Two components that publish the same item id into one CSV keep their own
+// rows and catalog entries: the id is written as <component>/<item>, and each
+// entry names its component, so a reader serves each series back.
+TEST(RunRecorderTest, TwoComponentsWithOneItemIdKeepTheirOwnSeries)
+{
+    FlowComponent a("a", 2), b("b", 3);
+    a.initialize();
+    b.initialize();
+    ASSERT_NE(a.flow, nullptr);
+    ASSERT_NE(b.flow, nullptr);
+
+    const auto path = artifactDir() / "two_components.csv";
+    auto writer = std::make_shared<CSVWriter>(path);
+    RunRecorder recorder;
+    recorder.addWriter(writer);
+    recorder.addComponent(&a);
+    recorder.addComponent(&b);
+
+    ASSERT_EQ(writer->initialize(), 0);
+    for (int step = 0; step < 3; ++step)
+    {
+        for (int i = 0; i < 2; ++i) (*a.flow)[i] = 10.0 * step + i;
+        for (int i = 0; i < 3; ++i) (*b.flow)[i] = 100.0 * step + i;
+        Snapshot snapshot(300.0 + step);
+        std::string message;
+        ASSERT_TRUE(snapshot.capture(*a.flow, message)) << message;
+        ASSERT_TRUE(snapshot.capture(*b.flow, message)) << message;
+        ASSERT_EQ(writer->write(snapshot), 0) << writer->errorMessage();
+    }
+    ASSERT_EQ(writer->finalize(), 0);
+
+    const RunManifest manifest = recorder.finish(RunStatus::Completed);
+    ASSERT_EQ(manifest.results.size(), 2u);
+    const ResultEntry &first = manifest.results[0], &second = manifest.results[1];
+    EXPECT_EQ(first.itemId, "flow");
+    EXPECT_EQ(first.componentId, "a");
+    EXPECT_EQ(first.variableName(), "a/flow");
+    EXPECT_EQ(first.shape, (std::vector<int64_t>{3, 2}));
+    EXPECT_EQ(second.itemId, "flow");
+    EXPECT_EQ(second.componentId, "b");
+    EXPECT_EQ(second.variableName(), "b/flow");
+    EXPECT_EQ(second.shape, (std::vector<int64_t>{3, 3}));
+
+    EXPECT_EQ(readBack(path, first), (std::vector<double>{0, 1, 10, 11, 20, 21}));
+    EXPECT_EQ(readBack(path, second), (std::vector<double>{0, 1, 2, 100, 101, 102, 200, 201, 202}));
+}
+
+// One producer per id: the names stay bare and the entries leave their
+// attribution to the recorder, exactly as before.
+TEST(WriterCatalogTest, ASingleProducerKeepsBareItemNames)
+{
+    FlowComponent a("a", 2);
+    a.initialize();
+    ASSERT_NE(a.flow, nullptr);
+    Dimension dim{"i", "Index"};
+    std::unique_ptr<Quantity> quantity{Quantity::unitLess("Q")};
+    Output1DDouble loose("level", &dim, 1, quantity.get(), nullptr);
+
+    const auto path = artifactDir() / "single_producer.csv";
+    CSVWriter writer(path);
+    ASSERT_EQ(writer.initialize(), 0);
+    Snapshot snapshot(1.0);
+    std::string message;
+    ASSERT_TRUE(snapshot.capture(*a.flow, message)) << message;
+    ASSERT_TRUE(snapshot.capture(loose, message)) << message;
+    EXPECT_EQ(snapshot.fields()[0].componentId, "a");
+    EXPECT_EQ(snapshot.fields()[1].componentId, "");
+    ASSERT_EQ(writer.write(snapshot), 0) << writer.errorMessage();
+    ASSERT_EQ(writer.finalize(), 0);
+
+    const std::vector<ResultEntry> catalog = writer.catalog();
+    ASSERT_EQ(catalog.size(), 2u);
+    EXPECT_EQ(catalog[0].variableName(), "flow");
+    EXPECT_TRUE(catalog[0].componentId.empty());
+    EXPECT_EQ(catalog[1].variableName(), "level");
+
+    std::ifstream file(path);
+    std::string header, row;
+    std::getline(file, header);
+    std::getline(file, row);
+    EXPECT_EQ(row.substr(0, row.find(',', row.find(',') + 1)), "1,flow");
+}
+
+// Components are told apart only for an id the first snapshot carries from
+// both; one that a second component sends later is refused rather than
+// merged into the first component's series.
+TEST(WriterCatalogTest, AnIdThatASecondComponentSendsLaterIsRefused)
+{
+    FlowComponent a("a", 2), b("b", 2);
+    a.initialize();
+    b.initialize();
+
+    CSVWriter writer(artifactDir() / "late_collision.csv");
+    ASSERT_EQ(writer.initialize(), 0);
+    std::string message;
+    Snapshot first(1.0);
+    ASSERT_TRUE(first.capture(*a.flow, message)) << message;
+    ASSERT_EQ(writer.write(first), 0);
+    Snapshot second(2.0);
+    ASSERT_TRUE(second.capture(*a.flow, message)) << message;
+    ASSERT_TRUE(second.capture(*b.flow, message)) << message;
+    EXPECT_EQ(writer.write(second), 4);
+    EXPECT_NE(writer.errorMessage().find("field 'flow' comes from component 'b' as well as 'a'"),
+              std::string::npos)
+        << writer.errorMessage();
 }

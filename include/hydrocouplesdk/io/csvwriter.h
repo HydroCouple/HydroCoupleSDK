@@ -24,6 +24,11 @@
  * by the CSV result reader equals the one written. Item ids are written
  * unquoted: an id containing a comma or a line break makes the file
  * unreadable by the CSV result reader.
+ *
+ * An item id that the first snapshot carries from two or more components
+ * (FieldSlice::componentId) is written as \c \<component\>/\<item\>, so each
+ * component keeps its own rows and catalog entry; every other id is
+ * written bare, as it always was.
  */
 
 #ifndef HYDROCOUPLESDK_IO_CSVWRITER_H
@@ -33,6 +38,7 @@
 
 #include <filesystem>
 #include <unordered_map>
+#include <unordered_set>
 #include <fstream>
 
 namespace HydroCouple::SDK::IO {
@@ -99,12 +105,17 @@ public:
      *
      * Also records the time bounds and, the first time an item appears,
      * its element shape and kind for catalog(); later snapshots only count
-     * time levels.
+     * time levels. The first snapshot fixes which item ids are qualified by
+     * their component (see the file description).
      *
      * \param[in] snapshot The time level to write.
      * \return 0 on success; 2 on a stream failure (including a write
      *         without a successful initialize()); 3 for an unsupported
-     *         DataKind ("unsupported DataKind for field '\<id\>'").
+     *         DataKind ("unsupported DataKind for field '\<id\>'"); 4 when
+     *         a bare id arrives from a second component ("field '\<id\>'
+     *         comes from component '\<b\>' as well as '\<a\>'; the CSV
+     *         writer separates components only for an id the first
+     *         snapshot carries from both").
      */
     [[nodiscard]] int write(const Snapshot &snapshot) override;
 
@@ -175,6 +186,8 @@ private:
         int64_t              timeLevels = 0; //!< Snapshots that carried the item.
         std::vector<int64_t> elementShape; //!< Per-level shape.
         DataKind             kind = DataKind::Unknown; //!< Kind at first appearance.
+        std::string          itemId;      //!< The source item's id (the written name less any component).
+        std::string          componentId; //!< Component of the item's first slice; "" when it has none.
     };
 
     std::filesystem::path m_path;      //!< Destination file.
@@ -182,8 +195,9 @@ private:
     std::string           m_error;     //!< Last failure message.
     std::string           m_timeUnits = "julian_day"; //!< Catalog time units.
 
-    std::vector<std::string>                     m_itemOrder; //!< Item ids in order of first appearance.
-    std::unordered_map<std::string, ItemExtent>  m_extents;   //!< Observed extent per item id.
+    std::vector<std::string>                     m_itemOrder; //!< Written names in order of first appearance.
+    std::unordered_map<std::string, ItemExtent>  m_extents;   //!< Observed extent per written name.
+    std::unordered_set<std::string>              m_qualified; //!< Item ids the first snapshot carried from two or more components.
     bool    m_haveTimes = false; //!< Whether a snapshot has been written.
     double  m_firstTime = 0.0;   //!< Time of the first snapshot written.
     double  m_lastTime  = 0.0;   //!< Time of the last snapshot written.

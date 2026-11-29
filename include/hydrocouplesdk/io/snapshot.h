@@ -41,6 +41,7 @@ namespace HydroCouple::SDK::IO {
 struct HYDROCOUPLESDK_EXPORT FieldSlice
 {
     std::string           itemId;  //!< IIdentity::id() of the source item; writers match fields by it.
+    std::string           componentId; //!< Id of the component that owns the source item; "" when it has none.
     DataKind              kind = DataKind::Unknown; //!< Element type (a fixed-width kind).
     std::vector<int64_t>  shape;   //!< Extent per dimension (row-major), without a time dimension.
     std::vector<std::byte> data;   //!< Owned contiguous value bytes: elementCount() times the kind's size.
@@ -135,10 +136,13 @@ public:
      * cannot be captured as raw bytes).
      *
      * \param[in]  item    Source data item (host-resident values). Its
-     *                     id() becomes the slice's itemId; capturing two
-     *                     items with the same id in one snapshot appends
-     *                     both; the UGRID writers then use the first, the
-     *                     CSV and GeoPackage writers write both.
+     *                     id() becomes the slice's itemId and the id of
+     *                     its modelComponent(), when it has one, the
+     *                     slice's componentId; capturing two items with the
+     *                     same id in one snapshot appends both; the UGRID
+     *                     writers then use the first, the GeoPackage writer
+     *                     writes both, and the CSV writer writes each
+     *                     component's under its own name.
      * \param[out] message Failure description when returning false
      *                     ("Snapshot::capture: item '\<id\>' has a
      *                     non-fixed-width DataKind ..." or the item's own

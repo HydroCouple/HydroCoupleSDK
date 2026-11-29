@@ -94,10 +94,11 @@ move-only and is handed to `IOThread::enqueue()` by move.
   UInt16, Int8, UInt8 and Boolean. A String or Opaque item fails with
   "Snapshot::capture: item 'ID' has a non-fixed-width DataKind (String/Opaque) that cannot be
   captured as raw bytes".
-- The slice's `itemId` is the item's `id()`, and writers match fields by it. Two items with the
-  same id in one snapshot (outputs of two components with the same output id) are both appended;
-  the UGRID writers then use the first and the CSV and GeoPackage writers write both under one
-  name. Give recorded items distinct ids.
+- The slice's `itemId` is the item's `id()`, and writers match fields by it; its `componentId` is
+  the id of the item's `modelComponent()`, or "" when it has none. Two items with the same id in
+  one snapshot (outputs of two components with the same output id) are both appended; the UGRID
+  writers then use the first, the GeoPackage writer writes both under one name, and the CSV writer
+  writes each component's under its own name (below).
 - `addField(slice)` appends a slice built by hand, without checks.
 - `captureGeometry(item, message)` is for layered items (`HydroCouple::Spatial::ILayering`): it
   appends the vertical coordinate's interface elevations, once per vertical coordinate shared by
@@ -223,11 +224,20 @@ so 64-bit integers above 2^53 lose precision. Item ids are written unquoted: an 
 a line break makes the file unreadable by the CSV reader. `initialize()` creates missing parent
 directories and truncates an existing file.
 
+An item id that the first snapshot carries from two or more components is written as
+`<component>/<item>` (`a/flow`, `b/flow`), so each component keeps its own rows; its catalog entry
+keeps the bare `itemId`, takes the written name as its `variable` and names its `componentId`, so
+the recorder attributes it exactly and the reader serves each series. Every other id is written
+bare, as before, and its entry leaves the attribution to the recorder. An id that a second
+component sends only in a later snapshot is refused (code 4) rather than merged into the first
+component's series.
+
 `setTimeUnits(units)` declares the units of the time column for the catalog (default
 "julian_day"); the file itself does not say. The catalog gives each item the shape
 `{ levels, n }` with dimensions `{ "time", "element" }` for a field of `n` values, or
 `{ "time", "dim0", ... }` for a field of higher rank. Codes: 1 the file cannot be opened, 2 a
-stream failure (also a `write()` without a successful `initialize()`), 3 an unsupported kind.
+stream failure (also a `write()` without a successful `initialize()`), 3 an unsupported kind, 4 an
+id that a second component sends after the first snapshot.
 
 ### HDF5UGRIDWriter
 

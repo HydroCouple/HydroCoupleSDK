@@ -30,6 +30,8 @@ bool Snapshot::capture(const HydroCouple::IComponentDataItem &item,
 
     FieldSlice field;
     field.itemId = item.id();
+    if (const HydroCouple::IModelComponent *owner = item.modelComponent())
+        field.componentId = owner->id();
     field.kind   = kind;
     field.shape  = item.shape();
 
