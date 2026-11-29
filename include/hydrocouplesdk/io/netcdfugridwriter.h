@@ -144,6 +144,19 @@ public:
                          const std::string &units = "",
                          const std::string &standardName = "");
 
+    /*!
+     * \brief Names the component whose outputs the fields are.
+     *
+     * Written into every field's catalog entry as ResultEntry::componentId.
+     * Without it RunRecorder::finish() attributes an entry to the first
+     * registered component that has an output of the field's id, which is
+     * the wrong one when two components publish outputs of the same ids.
+     *
+     * \param[in] componentId The component id; "" leaves the attribution to
+     *                        the recorder.
+     */
+    void setComponentId(std::string componentId);
+
     // ── IOutputWriter ─────────────────────────────────────────────────────
 
     /*!

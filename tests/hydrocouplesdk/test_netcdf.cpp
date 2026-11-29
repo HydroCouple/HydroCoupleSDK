@@ -459,6 +459,7 @@ std::filesystem::path writeLayeredLevels(const std::string &fileName,
 
     NetCDFUGRIDWriter writer(path, twoTriangleMesh());
     writer.setCoordinateUnits("m", "m");
+    writer.setComponentId("reservoir");
     writer.setVerticalCoordinate({0.0, -0.25, -1.0}, {10.0, 12.0}, {0.5, 0.25});
     writer.addLayeredField("temperature", "degC", "sea_water_temperature");
     writer.addField("flow", MeshLocation::Face, "m3 s-1");
@@ -494,6 +495,8 @@ TEST(NetCDFUGRIDWriterTest, LayeredFieldRoundTripsThroughTheResultReader)
     ASSERT_EQ(catalog.size(), 2u);
     const ResultEntry &entry = catalog[0];
     EXPECT_EQ(entry.itemId, "temperature");
+    EXPECT_EQ(entry.componentId, "reservoir");
+    EXPECT_EQ(catalog[1].componentId, "reservoir");
     EXPECT_EQ(entry.shape, (std::vector<int64_t>{3, 2, 2}));
     EXPECT_EQ(entry.dimensions,
               (std::vector<std::string>{"time", "face", "mesh2d_nLayers"}));

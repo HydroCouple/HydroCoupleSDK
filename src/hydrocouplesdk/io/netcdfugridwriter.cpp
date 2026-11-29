@@ -94,6 +94,7 @@ struct NetCDFUGRIDWriter::Impl
     std::vector<Field>    fields; //!< Registered fields, in registration order.
     std::string           error;  //!< Last failure message.
 
+    std::string componentId;     //!< Catalog attribution of the fields ("" leaves it to the recorder).
     std::string horizontalUnits; //!< CF units of node x and y ("" writes none).
     std::string verticalUnits;   //!< CF units of node z ("" writes none).
 
@@ -244,6 +245,11 @@ const std::filesystem::path &NetCDFUGRIDWriter::path() const noexcept
 std::string NetCDFUGRIDWriter::errorMessage() const
 {
     return m_impl->error;
+}
+
+void NetCDFUGRIDWriter::setComponentId(std::string componentId)
+{
+    m_impl->componentId = std::move(componentId);
 }
 
 void NetCDFUGRIDWriter::setCoordinateUnits(std::string horizontal,
@@ -906,6 +912,7 @@ std::vector<ResultEntry> NetCDFUGRIDWriter::catalog() const
     {
         ResultEntry entry;
         entry.itemId      = field.itemId;
+        entry.componentId = m_impl->componentId;
         entry.artifact    = m_impl->path.filename().string();
         entry.format      = "netcdf_ugrid";
         entry.variable    = field.itemId;
