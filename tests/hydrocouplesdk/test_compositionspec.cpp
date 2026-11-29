@@ -514,6 +514,45 @@ TEST(CompositionSpecTest, ABindingFreeCompositionIsOneStageInDocumentOrder)
               (std::vector<std::string>{"catchment", "channel"}));
 }
 
+// A host edits its document in memory and asks for the stages without a
+// parse in between, so staging meets bindings parse() would have refused:
+// it names them instead of walking off the end of its provider map.
+TEST(CompositionSpecTest, StagingNamesABindingToAnUndeclaredComponent)
+{
+    CompositionSpec spec;
+    ComponentSpec solver;
+    solver.id = "solver";
+    solver.arguments["mesh"] = {{"@from", {{"component", "meshgen"},
+                                           {"output", "mesh"}}}};
+    spec.components.push_back(solver);
+
+    std::vector<std::vector<std::string>> stages;
+    std::string message;
+    EXPECT_FALSE(bindingStages(spec, stages, message));
+    EXPECT_TRUE(stages.empty());
+    EXPECT_NE(message.find("\"solver\""), std::string::npos) << message;
+    EXPECT_NE(message.find("mesh"), std::string::npos) << message;
+    EXPECT_NE(message.find("\"meshgen\" is not declared"), std::string::npos)
+        << message;
+}
+
+TEST(CompositionSpecTest, StagingNamesAMalformedBinding)
+{
+    CompositionSpec spec;
+    ComponentSpec solver;
+    solver.id = "solver";
+    solver.arguments["mesh"] = {{"@from", "meshgen/mesh"}};
+    ComponentSpec meshgen;
+    meshgen.id = "meshgen";
+    spec.components = {solver, meshgen};
+
+    std::vector<std::vector<std::string>> stages;
+    std::string message;
+    EXPECT_FALSE(bindingStages(spec, stages, message));
+    EXPECT_NE(message.find("\"solver\""), std::string::npos) << message;
+    EXPECT_NE(message.find("must be an object"), std::string::npos) << message;
+}
+
 TEST(CompositionSpecTest, ConnectionSpecsCompareByValueIncludingAdapterChains)
 {
     // Change detection for hosts diffing two documents (a canvas deciding

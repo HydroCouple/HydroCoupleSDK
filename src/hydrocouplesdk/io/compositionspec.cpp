@@ -781,12 +781,46 @@ bool bindingStages(const CompositionSpec &spec,
 {
     stages.clear();
 
+    // A binding that names no component, or one the document does not
+    // declare, has nothing to be staged after; it is named here rather than
+    // left for the cycle walk below to stumble over. A document parsed from
+    // JSON was refused for it already (validateBinding()); a spec edited in
+    // memory, as a host's document is, arrives here first.
+    const std::vector<ArgumentBindingSpec> bindings = argumentBindings(spec);
+    std::set<std::string> declared;
+    for (const ComponentSpec &component : spec.components)
+        declared.insert(component.id);
+    for (const ArgumentBindingSpec &binding : bindings)
+    {
+        const std::string context = "components[\"" + binding.component +
+                                    "\"].arguments." + binding.argument +
+                                    ".@from";
+        if (binding.provider.empty() || binding.output.empty())
+        {
+            message = context + " must be an object naming a \"component\" "
+                                "and an \"output\"";
+            return false;
+        }
+        if (!declared.count(binding.provider))
+        {
+            message = context + ".component \"" + binding.provider +
+                      "\" is not declared in components[]";
+            return false;
+        }
+        if (binding.provider == binding.component)
+        {
+            message = context + " binds \"" + binding.component +
+                      "\" to its own output";
+            return false;
+        }
+    }
+
     // provider → consumers, and how many providers each consumer waits on.
     std::map<std::string, std::vector<std::string>> consumersOf;
     std::map<std::string, int> waitingOn;
     for (const ComponentSpec &component : spec.components)
         waitingOn[component.id] = 0;
-    for (const ArgumentBindingSpec &binding : argumentBindings(spec))
+    for (const ArgumentBindingSpec &binding : bindings)
     {
         consumersOf[binding.provider].push_back(binding.component);
         ++waitingOn[binding.component];
@@ -823,7 +857,7 @@ bool bindingStages(const CompositionSpec &spec,
     // Name the cycle: walk consumer → provider among the leftovers until a
     // component repeats, then print the loop the walk closed.
     std::map<std::string, ArgumentBindingSpec> providerOf;
-    for (const ArgumentBindingSpec &binding : argumentBindings(spec))
+    for (const ArgumentBindingSpec &binding : bindings)
     {
         if (!placed.count(binding.component) && !placed.count(binding.provider))
             providerOf.emplace(binding.component, binding);
@@ -835,7 +869,18 @@ bool bindingStages(const CompositionSpec &spec,
     {
         path.push_back(current);
         onPath.insert(current);
-        current = providerOf.at(current).provider;
+        // Every component left waits on another component left, so the
+        // walk always finds its next step; this guards the walk against a
+        // spec the checks above did not foresee rather than throwing.
+        const auto next = providerOf.find(current);
+        if (next == providerOf.end())
+        {
+            message = "Argument bindings cannot be staged: \"" + current +
+                      "\" is waited on but is not staged itself.";
+            stages.clear();
+            return false;
+        }
+        current = next->second.provider;
     }
     message = "Argument bindings form a cycle: ";
     bool inLoop = false;
