@@ -39,8 +39,11 @@
  * \c MESH_nInterfaces, \c MESH_layer_sigma (standard name
  * \c ocean_sigma_coordinate, with \c formula_terms and
  * \c computed_standard_name "altitude"), \c MESH_interface_sigma (found by
- * its values: CF \c bounds would be (layers, 2)), \c MESH_depth and
- * \c MESH_eta (time, face; \c sea_surface_height_above_geoid), and one
+ * its values: CF \c bounds would be (layers, 2)), \c MESH_depth,
+ * \c MESH_eta (time, face; \c sea_surface_height_above_geoid) and
+ * \c MESH_interface_z (time, face, \c MESH_nInterfaces: the recorded
+ * elevation of every layer interface, top first, which write() fills from
+ * the recorder's interface slice), and one
  * double variable per registered layered field over (time, \c MESH_nFaces,
  * \c MESH_nLayers), with \c coordinates "MESH_layer_sigma", chunked one
  * level by up to 4096 faces by every layer and deflated at level 4.
@@ -184,7 +187,11 @@ public:
      *                    of \c faces values per level; a moving surface is
      *                    what makes sigma layers real elevations at each step
      *                    rather than only at the first. A length that is not
-     *                    a whole number of levels writes no surface.
+     *                    a whole number of levels writes no surface. A run
+     *                    whose snapshots carry the recorder's interface
+     *                    slice (Snapshot::captureGeometry()) needs none
+     *                    here: write() records each level's surface from
+     *                    the slice.
      */
     void setVerticalCoordinate(std::vector<double> interfaceSigma,
                                std::vector<double> depth,
@@ -215,12 +222,22 @@ public:
     /*!
      * \brief Appends one time level to \c time and every field variable.
      *
+     * In a layered file, a snapshot that carries the recorder's interface
+     * slice (a field whose id isVerticalFieldId(), shaped faces by
+     * interfaces, as Snapshot::captureGeometry() makes it) also appends that
+     * level of \c MESH_interface_z from the whole slice and of \c MESH_eta
+     * from its top interface: the water surface is recorded where the run
+     * put it at each step. The first such slice's id is the one recorded;
+     * another id is ignored. A snapshot without the slice leaves the level
+     * unwritten in both.
+     *
      * \param[in] snapshot The time level; must carry every registered field.
      * \return 0 on success; nonzero on missing/mis-sized fields or NetCDF
      *         failure: 60 the time value, 61 a registered field is missing,
      *         62 a field's element count differs from its location count
      *         (faces × layers for a layered field), 63 an unsupported kind,
-     *         64 a field value write. The level counts toward the catalog
+     *         64 a field value write, 66 an interface slice that is not
+     *         faces by interfaces. The level counts toward the catalog
      *         even when the write fails.
      */
     [[nodiscard]] int write(const Snapshot &snapshot) override;
@@ -251,7 +268,11 @@ public:
      *         kind Float64, dimensions { "time", location } (a layered field
      *         adds "MESH_nLayers"), the field's units and standard name (as
      *         description), and the recorded time bounds in units
-     *         "julian_day".
+     *         "julian_day". When write() recorded an interface slice, one
+     *         more entry under the slice's reserved id: variable
+     *         \c MESH_interface_z, shaped { time, faces, interfaces },
+     *         dimensions { "time", "face", "MESH_nInterfaces" }, units "m";
+     *         RunRecorder::finishToFile() folds it into the layered items.
      */
     [[nodiscard]] std::vector<ResultEntry> catalog() const override;
 

@@ -39,6 +39,33 @@ constexpr int       kDeflateLevel = 4;  //!< Field variable deflate level.
         }                                                                    \
     } while (false)
 
+/*!
+ * \brief One element of a slice as a double.
+ *
+ * \param[in]  slice A captured field of a fixed-width kind.
+ * \param[in]  i     Element index.
+ * \param[out] value The element, converted.
+ * \return False for a kind the UGRID file cannot hold.
+ */
+bool valueAsDouble(const FieldSlice &slice, int64_t i, double &value)
+{
+    switch (slice.kind)
+    {
+    case DataKind::Float64: value = slice.values<double>()[i];   return true;
+    case DataKind::Float32: value = slice.values<float>()[i];    return true;
+    case DataKind::Int64:   value = static_cast<double>(slice.values<int64_t>()[i]);  return true;
+    case DataKind::Int32:   value = slice.values<int32_t>()[i];  return true;
+    case DataKind::UInt64:  value = static_cast<double>(slice.values<uint64_t>()[i]); return true;
+    case DataKind::UInt32:  value = slice.values<uint32_t>()[i]; return true;
+    case DataKind::Int16:   value = slice.values<int16_t>()[i];  return true;
+    case DataKind::UInt16:  value = slice.values<uint16_t>()[i]; return true;
+    case DataKind::Int8:    value = slice.values<int8_t>()[i];   return true;
+    case DataKind::UInt8:   value = slice.values<uint8_t>()[i];  return true;
+    case DataKind::Boolean: value = slice.values<bool>()[i] ? 1.0 : 0.0; return true;
+    default:                return false;
+    }
+}
+
 } // namespace
 
 /*!
@@ -80,6 +107,12 @@ struct NetCDFUGRIDWriter::Impl
     std::vector<double> interfaceSigma;
     std::vector<double> depth;   //!< Bed depth per face, positive down.
     std::vector<double> surface; //!< Surface elevation, faces values per time level.
+
+    int surfaceVar    = -1; //!< MESH_eta (time, face) in a layered file.
+    int interfaceZVar = -1; //!< MESH_interface_z (time, face, interface) in a layered file.
+    //! The recorder's interface slice recorded into MESH_interface_z: its
+    //! reserved id (verticalFieldId()), empty until a snapshot carries one.
+    std::string verticalItemId;
 
     /*!
      * \brief Whether the file carries a sigma coordinate.
@@ -424,7 +457,7 @@ int NetCDFUGRIDWriter::initialize()
     // is a sigma coordinate over it. formula_terms is what makes the file
     // self-describing: it names the three variables an elevation is built
     // from, so a reader needs no agreement with this writer about names.
-    int sigmaVar = -1, interfaceVar = -1, depthVar = -1, surfaceVar = -1;
+    int sigmaVar = -1, interfaceVar = -1, depthVar = -1;
     int layerDim = -1; // also the last dimension of the layered fields
     const std::string sigmaName = mesh.meshName + "_layer_sigma";
 
@@ -458,8 +491,49 @@ int NetCDFUGRIDWriter::initialize()
 
         const int surfaceDims[2] = {impl.timeDim, impl.faceDim};
         HC_NC_CHECK(nc_def_var(impl.ncid, surfaceName.c_str(), NC_DOUBLE, 2,
-                               surfaceDims, &surfaceVar),
+                               surfaceDims, &impl.surfaceVar),
                     impl.error, 56);
+
+        // The interface elevations themselves, one level per snapshot that
+        // carries the recorder's interface slice (write()). A reopened run
+        // reads its vertical coordinate from this variable exactly as it
+        // reads the CSV recorder's, so the sigma formula above is for CF
+        // readers and this is for the SDK's own.
+        {
+            const std::string interfaceZName = mesh.meshName + "_interface_z";
+            const int interfaceZDims[3] = {impl.timeDim, impl.faceDim,
+                                           interfaceDim};
+            HC_NC_CHECK(nc_def_var(impl.ncid, interfaceZName.c_str(), NC_DOUBLE,
+                                   3, interfaceZDims, &impl.interfaceZVar),
+                        impl.error, 56);
+            const size_t chunks[3] = {
+                1,
+                static_cast<size_t>(
+                    std::min<int64_t>(mesh.faceCount(), 4096)),
+                layers + 1};
+            HC_NC_CHECK(nc_def_var_chunking(impl.ncid, impl.interfaceZVar,
+                                            NC_CHUNKED, chunks),
+                        impl.error, 56);
+            HC_NC_CHECK(nc_def_var_deflate(impl.ncid, impl.interfaceZVar,
+                                           /*shuffle=*/1, /*deflate=*/1,
+                                           kDeflateLevel),
+                        impl.error, 56);
+            HC_NC_CHECK(putVarText(impl.interfaceZVar, "long_name",
+                                   "elevation of the layer interfaces, top "
+                                   "first"),
+                        impl.error, 56);
+            HC_NC_CHECK(putVarText(impl.interfaceZVar, "standard_name",
+                                   "altitude"),
+                        impl.error, 56);
+            HC_NC_CHECK(putVarText(impl.interfaceZVar, "positive", "up"),
+                        impl.error, 56);
+            HC_NC_CHECK(putVarText(impl.interfaceZVar, "units", "m"),
+                        impl.error, 56);
+            HC_NC_CHECK(putVarText(impl.interfaceZVar, "mesh", mesh.meshName),
+                        impl.error, 56);
+            HC_NC_CHECK(putVarText(impl.interfaceZVar, "location", "face"),
+                        impl.error, 56);
+        }
 
         HC_NC_CHECK(putVarText(sigmaVar, "standard_name",
                                "ocean_sigma_coordinate"),
@@ -482,14 +556,14 @@ int NetCDFUGRIDWriter::initialize()
                     impl.error, 56);
         HC_NC_CHECK(putVarText(depthVar, "positive", "down"), impl.error, 56);
         HC_NC_CHECK(putVarText(depthVar, "units", "m"), impl.error, 56);
-        HC_NC_CHECK(putVarText(surfaceVar, "units", "m"), impl.error, 56);
-        HC_NC_CHECK(putVarText(surfaceVar, "standard_name",
+        HC_NC_CHECK(putVarText(impl.surfaceVar, "units", "m"), impl.error, 56);
+        HC_NC_CHECK(putVarText(impl.surfaceVar, "standard_name",
                                "sea_surface_height_above_geoid"),
                     impl.error, 56);
-        HC_NC_CHECK(putVarText(surfaceVar, "positive", "up"), impl.error, 56);
-        HC_NC_CHECK(putVarText(surfaceVar, "mesh", mesh.meshName),
+        HC_NC_CHECK(putVarText(impl.surfaceVar, "positive", "up"), impl.error, 56);
+        HC_NC_CHECK(putVarText(impl.surfaceVar, "mesh", mesh.meshName),
                     impl.error, 56);
-        HC_NC_CHECK(putVarText(surfaceVar, "location", "face"),
+        HC_NC_CHECK(putVarText(impl.surfaceVar, "location", "face"),
                     impl.error, 56);
     }
 
@@ -611,7 +685,7 @@ int NetCDFUGRIDWriter::initialize()
             const size_t start[2] = {0, 0};
             const size_t count[2] = {levels, faces};
 
-            HC_NC_CHECK(nc_put_vara_double(impl.ncid, surfaceVar, start, count,
+            HC_NC_CHECK(nc_put_vara_double(impl.ncid, impl.surfaceVar, start, count,
                                            impl.surface.data()),
                         impl.error, 59);
         }
@@ -706,26 +780,12 @@ int NetCDFUGRIDWriter::write(const Snapshot &snapshot)
         impl.staging.resize(static_cast<size_t>(values));
         for (int64_t i = 0; i < values; ++i)
         {
-            double value = 0.0;
-            switch (slice->kind)
+            if (!valueAsDouble(*slice, i, impl.staging[static_cast<size_t>(i)]))
             {
-            case DataKind::Float64: value = slice->values<double>()[i];   break;
-            case DataKind::Float32: value = slice->values<float>()[i];    break;
-            case DataKind::Int64:   value = static_cast<double>(slice->values<int64_t>()[i]);  break;
-            case DataKind::Int32:   value = slice->values<int32_t>()[i];  break;
-            case DataKind::UInt64:  value = static_cast<double>(slice->values<uint64_t>()[i]); break;
-            case DataKind::UInt32:  value = slice->values<uint32_t>()[i]; break;
-            case DataKind::Int16:   value = slice->values<int16_t>()[i];  break;
-            case DataKind::UInt16:  value = slice->values<uint16_t>()[i]; break;
-            case DataKind::Int8:    value = slice->values<int8_t>()[i];   break;
-            case DataKind::UInt8:   value = slice->values<uint8_t>()[i];  break;
-            case DataKind::Boolean: value = slice->values<bool>()[i] ? 1.0 : 0.0; break;
-            default:
                 impl.error = "field '" + field.itemId +
                              "' has an unsupported DataKind";
                 return 63;
             }
-            impl.staging[static_cast<size_t>(i)] = value;
         }
 
         // A layered slice is face-major with the layer fastest, the order
@@ -736,6 +796,79 @@ int NetCDFUGRIDWriter::write(const Snapshot &snapshot)
         HC_NC_CHECK(nc_put_vara_double(impl.ncid, field.varId, start, count,
                                        impl.staging.data()),
                     impl.error, 64);
+    }
+
+    // The recorder's interface slice, when the snapshot carries one
+    // (Snapshot::captureGeometry()): every layer interface's elevation in
+    // every column at this level. It is written whole as MESH_interface_z,
+    // which a reopened run reads as its vertical coordinate, and its top
+    // interface as this level of MESH_eta, which a CF reader rebuilds
+    // elevations from. So a run whose water surface moves is recorded as it
+    // moves, and setVerticalCoordinate() needs no surface beyond the start.
+    if (impl.interfaceZVar >= 0)
+    {
+        const FieldSlice *slice = nullptr;
+        for (const FieldSlice &candidate : snapshot.fields())
+        {
+            if (isVerticalFieldId(candidate.itemId) &&
+                (impl.verticalItemId.empty() ||
+                 candidate.itemId == impl.verticalItemId))
+            {
+                slice = &candidate;
+                break;
+            }
+        }
+
+        if (slice)
+        {
+            const int64_t faces = impl.mesh.faceCount();
+            const int64_t interfaces =
+                static_cast<int64_t>(impl.interfaceSigma.size());
+
+            if (slice->shape.size() != 2 || slice->shape[0] != faces ||
+                slice->shape[1] != interfaces)
+            {
+                impl.error = "interface slice '" + slice->itemId + "' has " +
+                             std::to_string(slice->elementCount()) +
+                             " elements; the mesh has " +
+                             std::to_string(faces) +
+                             " faces and the vertical coordinate " +
+                             std::to_string(interfaces) + " interfaces";
+                return 66;
+            }
+
+            const int64_t values = faces * interfaces;
+            impl.staging.resize(static_cast<size_t>(values));
+            for (int64_t i = 0; i < values; ++i)
+            {
+                if (!valueAsDouble(*slice, i,
+                                   impl.staging[static_cast<size_t>(i)]))
+                {
+                    impl.error = "interface slice '" + slice->itemId +
+                                 "' has an unsupported DataKind";
+                    return 63;
+                }
+            }
+
+            const size_t start[3] = {level, 0, 0};
+            const size_t count[3] = {1, static_cast<size_t>(faces),
+                                     static_cast<size_t>(interfaces)};
+            HC_NC_CHECK(nc_put_vara_double(impl.ncid, impl.interfaceZVar,
+                                           start, count, impl.staging.data()),
+                        impl.error, 64);
+
+            // Column-major in the slice, top interface first: the surface
+            // of face f is element f * interfaces.
+            std::vector<double> eta(static_cast<size_t>(faces));
+            for (int64_t f = 0; f < faces; ++f)
+                eta[static_cast<size_t>(f)] =
+                    impl.staging[static_cast<size_t>(f * interfaces)];
+            HC_NC_CHECK(nc_put_vara_double(impl.ncid, impl.surfaceVar, start,
+                                           count, eta.data()),
+                        impl.error, 64);
+
+            impl.verticalItemId = slice->itemId;
+        }
     }
     return 0;
 }
@@ -789,6 +922,36 @@ std::vector<ResultEntry> NetCDFUGRIDWriter::catalog() const
         entry.description = field.standardName;
         entry.mesh        = m_impl->mesh.meshName;
         entry.location    = field.location;
+
+        ResultTimeAxis axis;
+        axis.count = static_cast<int64_t>(m_impl->timeLevels);
+        axis.start = m_impl->firstTime;
+        axis.end   = m_impl->lastTime;
+        entry.time = axis;
+
+        entries.push_back(std::move(entry));
+    }
+
+    // The interface elevations, under the recorder's reserved id, so that
+    // RunRecorder::finishToFile() folds them into the layered items exactly
+    // as it folds the CSV recorder's slice.
+    if (!m_impl->verticalItemId.empty())
+    {
+        ResultEntry entry;
+        entry.itemId      = m_impl->verticalItemId;
+        entry.artifact    = m_impl->path.filename().string();
+        entry.format      = "netcdf_ugrid";
+        entry.variable    = m_impl->mesh.meshName + "_interface_z";
+        entry.kind        = DataKind::Float64;
+        entry.shape       = {static_cast<int64_t>(m_impl->timeLevels),
+                             m_impl->mesh.faceCount(),
+                             static_cast<int64_t>(m_impl->interfaceSigma.size())};
+        entry.dimensions  = {"time", meshLocationName(MeshLocation::Face),
+                             m_impl->mesh.meshName + "_nInterfaces"};
+        entry.units       = "m";
+        entry.description = "elevation of the layer interfaces, top first";
+        entry.mesh        = m_impl->mesh.meshName;
+        entry.location    = MeshLocation::Face;
 
         ResultTimeAxis axis;
         axis.count = static_cast<int64_t>(m_impl->timeLevels);

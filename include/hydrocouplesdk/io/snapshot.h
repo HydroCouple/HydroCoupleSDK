@@ -201,6 +201,18 @@ private:
  *         layered or has no vertical coordinate.
  */
 [[nodiscard]] HYDROCOUPLESDK_EXPORT std::string verticalFieldId(const HydroCouple::IComponentDataItem &item);
+
+/*!
+ * \brief Whether a field id is one verticalFieldId() made.
+ *
+ * The recorder folds such slices into their items and the UGRID writers
+ * record them as the file's interface elevations; neither is a field a
+ * component published.
+ *
+ * \param[in] itemId A FieldSlice::itemId.
+ * \return True when \p itemId carries the reserved prefix.
+ */
+[[nodiscard]] HYDROCOUPLESDK_EXPORT bool isVerticalFieldId(const std::string &itemId);
 } // namespace HydroCouple::SDK::IO
 
 #endif // HYDROCOUPLESDK_IO_SNAPSHOT_H

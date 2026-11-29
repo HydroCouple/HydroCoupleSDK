@@ -10,6 +10,7 @@
 #include "hydrocouplesdk/io/netcdfugridwriter.h"
 #include "hydrocouplesdk/io/iothread.h"
 #include "hydrocouplesdk/io/resultreader.h"
+#include "hydrocouplesdk/io/ugridreader.h"
 
 #include <netcdf.h>
 
@@ -589,6 +590,106 @@ TEST(NetCDFUGRIDWriterTest, LayeredFieldNeedsFacesTimesLayersValues)
     snapshot.addField(doubleField("temperature", {1.0, 2.0})); // one per face
     EXPECT_EQ(writer.write(snapshot), 62);
     EXPECT_NE(writer.errorMessage().find("times 2 layers"), std::string::npos)
+        << writer.errorMessage();
+    (void)writer.finalize();
+}
+
+// ── The moving surface ────────────────────────────────────────────────────
+
+// A run whose water surface moves carries the recorder's interface slice in
+// every snapshot. The writer records each level's slice as MESH_interface_z
+// and its top interface as MESH_eta, so a CF reader finds the surface where
+// the run put it at that step, and a reopened run reads the interfaces back
+// under the slice's reserved id — with no surface given up front.
+TEST(NetCDFUGRIDWriterTest, TheInterfaceSliceRecordsTheMovingSurface)
+{
+    const auto path = artifactPath("io_ugrid_moving_surface.nc");
+    std::filesystem::remove(path);
+    const std::string verticalId = "__hc_interfaces_6c616b652f74";
+
+    std::vector<ResultEntry> catalog;
+    {
+        NetCDFUGRIDWriter writer(path, twoTriangleMesh());
+        writer.setVerticalCoordinate({0.0, -0.5, -1.0}, {10.0, 12.0}, {});
+        writer.addLayeredField("temperature", "degC");
+        ASSERT_EQ(writer.initialize(), 0) << writer.errorMessage();
+
+        for (int level = 0; level < 3; ++level)
+        {
+            Snapshot snapshot(2451545.0 + level);
+            FieldSlice layered = doubleField("temperature", {1.0, 2.0, 3.0, 4.0});
+            layered.shape = {2, 2};
+            snapshot.addField(std::move(layered));
+
+            // Per face, top first: the surface rises half a meter a level
+            // over beds at -10 and -12.
+            const double eta = 0.5 * level;
+            FieldSlice interfaces = doubleField(
+                verticalId, {eta, 0.5 * (eta - 10.0), -10.0,
+                             eta, 0.5 * (eta - 12.0), -12.0});
+            interfaces.shape = {2, 3};
+            snapshot.addField(std::move(interfaces));
+            ASSERT_EQ(writer.write(snapshot), 0) << writer.errorMessage();
+        }
+        ASSERT_EQ(writer.finalize(), 0) << writer.errorMessage();
+        catalog = writer.catalog();
+    }
+
+    // The CF side: the surface at the third level is the third level's.
+    VerticalCoordinate vertical;
+    std::string message;
+    ASSERT_TRUE(readVerticalCoordinate(path, "mesh2d", 2, vertical, message))
+        << message;
+    EXPECT_EQ(vertical.timeCount, 3u);
+    EXPECT_EQ(vertical.surface, (std::vector<double>{1.0, 1.0}));
+    EXPECT_EQ(vertical.depth, (std::vector<double>{10.0, 12.0}));
+
+    // The SDK side: the catalog carries the slice under its reserved id and
+    // the result reader serves a level of it back.
+    ASSERT_EQ(catalog.size(), 2u);
+    const ResultEntry &entry = catalog[1];
+    EXPECT_EQ(entry.itemId, verticalId);
+    EXPECT_EQ(entry.variable, "mesh2d_interface_z");
+    EXPECT_EQ(entry.shape, (std::vector<int64_t>{3, 2, 3}));
+    EXPECT_EQ(entry.dimensions,
+              (std::vector<std::string>{"time", "face", "mesh2d_nInterfaces"}));
+    EXPECT_EQ(entry.location, MeshLocation::Face);
+    EXPECT_EQ(entry.units, "m");
+
+    auto reader = createResultReader("netcdf_ugrid", message);
+    ASSERT_TRUE(reader) << message;
+    ASSERT_TRUE(reader->open(path, message)) << message;
+
+    std::vector<double> level(6, -1.0);
+    const int64_t start[3] = {1, 0, 0};
+    const int64_t count[3] = {1, 2, 3};
+    BufferDescriptor into;
+    into.data  = level.data();
+    into.kind  = DataKind::Float64;
+    into.rank  = 3;
+    into.shape = count;
+    ASSERT_TRUE(reader->read(entry, start, count, into, message)) << message;
+    EXPECT_EQ(level, (std::vector<double>{0.5, -4.75, -10.0, 0.5, -5.75, -12.0}));
+}
+
+TEST(NetCDFUGRIDWriterTest, AnInterfaceSliceOfAnotherShapeIsRefused)
+{
+    NetCDFUGRIDWriter writer(artifactPath("io_ugrid_interfaces_short.nc"),
+                             twoTriangleMesh());
+    writer.setVerticalCoordinate({0.0, -0.5, -1.0}, {10.0, 12.0}, {});
+    writer.addLayeredField("temperature");
+    ASSERT_EQ(writer.initialize(), 0) << writer.errorMessage();
+
+    Snapshot snapshot(2451545.0);
+    FieldSlice layered = doubleField("temperature", {1.0, 2.0, 3.0, 4.0});
+    layered.shape = {2, 2};
+    snapshot.addField(std::move(layered));
+    FieldSlice interfaces = doubleField("__hc_interfaces_00", {0.0, -5.0, -10.0, -10.0});
+    interfaces.shape = {2, 2}; // two interfaces where the coordinate has three
+    snapshot.addField(std::move(interfaces));
+
+    EXPECT_EQ(writer.write(snapshot), 66);
+    EXPECT_NE(writer.errorMessage().find("3 interfaces"), std::string::npos)
         << writer.errorMessage();
     (void)writer.finalize();
 }

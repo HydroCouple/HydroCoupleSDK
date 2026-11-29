@@ -56,6 +56,11 @@ bool Snapshot::capture(const HydroCouple::IComponentDataItem &item,
     return true;
 }
 
+namespace {
+//! The prefix every verticalFieldId() carries.
+constexpr const char *kVerticalFieldPrefix = "__hc_interfaces_";
+} // namespace
+
 std::string verticalFieldId(const HydroCouple::IComponentDataItem &item)
 {
     const auto *layering=dynamic_cast<const HydroCouple::Spatial::ILayering *>(&item);
@@ -66,9 +71,14 @@ std::string verticalFieldId(const HydroCouple::IComponentDataItem &item)
         if (candidate && candidate->verticalCoordinate()==layering->verticalCoordinate()) { first=output->id(); break; }
     }
     const std::string identity=(item.modelComponent() ? item.modelComponent()->id() : "")+"/"+first;
-    const char *digits="0123456789abcdef"; std::string id="__hc_interfaces_";
+    const char *digits="0123456789abcdef"; std::string id=kVerticalFieldPrefix;
     for (unsigned char c:identity) { id+=digits[c>>4]; id+=digits[c&15]; }
     return id;
+}
+
+bool isVerticalFieldId(const std::string &itemId)
+{
+    return itemId.starts_with(kVerticalFieldPrefix);
 }
 
 bool Snapshot::captureGeometry(const HydroCouple::IComponentDataItem &item,std::string &message)

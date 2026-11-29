@@ -416,7 +416,7 @@ bool RunRecorder::finishToFile(const std::filesystem::path &path,
         std::filesystem::create_directories(path.parent_path());
         std::map<HydroCouple::Spatial::IPolyhedralSurface *,std::string> geometries;
         for (auto &entry:manifest.results) {
-            if (entry.itemId.starts_with("__hc_interfaces_")) continue;
+            if (isVerticalFieldId(entry.itemId)) continue;
             HydroCouple::IComponentDataItem *item=nullptr;
             for (auto *component:m_components) {
                 if (!entry.componentId.empty() && component->id()!=entry.componentId) continue;
@@ -487,7 +487,7 @@ bool RunRecorder::finishToFile(const std::filesystem::path &path,
                 }
             }
         }
-        std::erase_if(manifest.results,[](const ResultEntry &e){return e.itemId.starts_with("__hc_interfaces_");});
+        std::erase_if(manifest.results,[](const ResultEntry &e){return isVerticalFieldId(e.itemId);});
         return manifest.write(path,message);
     } catch (const std::exception &e) {message=std::string("recording result metadata: ")+e.what();return false;}
 }
