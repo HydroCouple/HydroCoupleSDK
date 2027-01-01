@@ -18,8 +18,10 @@ yaml-cpp (a core dependency of the vcpkg manifest, see @ref sdk_guide_build).
 
 ## From a document to a running composition
 
-A document passes two checks before anything is touched, and the SDK applies only what concerns
-components. The rest of the document is handed to the host as validated data.
+A document passes two checks before anything is touched. `ModelInitializer` then applies what
+concerns components and hands the rest over as validated data.
+@ref HydroCouple::SDK::CompositionRunner acts on that rest too: it runs the document from start to
+end (@ref sdk_guide_compositions_runner "below").
 
 <pre class="mermaid">
 flowchart TB
@@ -29,7 +31,7 @@ flowchart TB
     semantic["ModelInitializer: semantic checks<br/>resolver has every 'run' component,<br/>argument ids exist, roles fit"]
     apply["apply components, stage by stage<br/>arguments, then initialize()"]
     wire["wire connections<br/>adaptation chains, then addConsumer()"]
-    host["host builds what spec() carries<br/>workflow, writers, run manifest"]
+    host["CompositionRunner, or the host, builds<br/>what spec() carries: workflow, writers,<br/>run manifest"]
     doc --> yaml --> parse
     doc --> parse
     parse --> semantic --> apply --> wire --> host
@@ -42,10 +44,10 @@ flowchart TB
   for each component instance and checks the document against them. Nothing is applied until both
   checks pass.
 - **Application** sets every argument, initializes every component, and wires every connection.
-- The `workflow`, `writers` and `run` blocks are not applied by the SDK. The host reads them from
-  `ModelInitializer::spec()` and builds the workflow (@ref sdk_guide_workflow), the output writers
-  and the run recorder (@ref sdk_guide_record) itself, because writers are build-feature dependent
-  and workflows are not part of the IO layer.
+- The `workflow`, `writers` and `run` blocks are not applied by `ModelInitializer`.
+  `CompositionRunner` does it. A host that needs a workflow or a writer of its own reads the blocks
+  from `ModelInitializer::spec()` and builds the workflow (@ref sdk_guide_workflow), the output
+  writers and the run recorder (@ref sdk_guide_record) itself.
 
 ## The composition document
 
@@ -57,9 +59,9 @@ A document is one JSON object. Its blocks are:
 | `metadata` | no | Provenance: id, caption, description, author, created, versions | carried |
 | `components` | yes | One block per component instance | `ModelInitializer` |
 | `connections` | no | Provider output to consumer input links, with optional adaptation chains | `ModelInitializer` |
-| `workflow` | no | Which workflow strategy drives the run, and its settings | the host |
-| `writers` | no | Output writers to construct | the host |
-| `run` | no | Where the run manifest is written | the host |
+| `workflow` | no | Which workflow strategy drives the run, and its settings | `CompositionRunner`, or the host |
+| `writers` | no | Output writers to construct | `CompositionRunner`, or the host |
+| `run` | no | Where the run manifest is written | `CompositionRunner`, or the host |
 
 This document, from the chapter's first example, uses every block:
 
@@ -71,7 +73,7 @@ Read it from the top. The `terrain` component gets an inline argument. The `chan
 argument is read from `roughness.json` beside the document. The `gauge` component is not run at
 all: its values come from a previously recorded run (`execution.mode` "open"). The catchment's
 runoff reaches the channel through a linear-transform adapted output that multiplies it by 1000.
-The last three blocks tell the host to drive the run time-stepped for at most 48 steps, to record
+The last three blocks say to drive the run time-stepped for at most 48 steps, to record
 two writers, and to write a run manifest.
 
 ### JSON and YAML
@@ -301,7 +303,7 @@ component has initialized.
 
 ## Workflow, writers and run
 
-These three blocks are validated and carried, never acted on by the SDK.
+`ModelInitializer` validates and carries these three blocks. `CompositionRunner` acts on them.
 
 - `workflow` (@ref HydroCouple::SDK::IO::WorkflowSpec) chooses a strategy: "none" (the host drives
   the components itself; the default), "pull_driven" (request-reply from a trigger input, which
@@ -309,9 +311,9 @@ These three blocks are validated and carried, never acted on by the SDK.
   from the connection graph). `iterations_per_group` (an integer of at least 1, default 1) is the
   number of sweeps per cyclic group of a time-stepped workflow: 1 gives a time-lagged coupling,
   more give a fixed-point iteration. `max_steps` (default 0, meaning until the workflow reports
-  Done) caps the number of orchestration steps the host runs. @ref sdk_guide_workflow describes the
-  workflows. No SDK class reads this block: `ModelInitializer` only parses it, and building and
-  configuring a workflow from it is the host's code. HydroCouple Composer's run setup reads only
+  Done) caps the number of orchestration steps. @ref sdk_guide_workflow describes the
+  workflows. `CompositionRunner` applies all of these, and builds a time-stepped workflow for
+  "none". HydroCouple Composer's run setup reads only
   `strategy`, creating a `PullDrivenWorkflow` for "pull_driven" and a `TimeSteppedWorkflow` for
   every other value ("none" included); `iterations_per_group`, `max_steps` and `trigger` are
   edited in its execution panel but not applied by its run setup.
@@ -320,8 +322,8 @@ These three blocks are validated and carried, never acted on by the SDK.
   (`simulation`, `mesh`, `fields`, or a key of your own) is kept in `WriterSpec::config`, which
   holds the whole block. @ref sdk_guide_record describes the writers and what a host does with
   each block.
-- `run.manifest` (`CompositionSpec::runManifest`) is the path of the run manifest the host writes
-  with `RunRecorder::finishToFile()`. An empty value means the host records no manifest.
+- `run.manifest` (`CompositionSpec::runManifest`) is the path of the run manifest, which
+  `RunRecorder::finishToFile()` writes. An empty value means no manifest.
 
 ## Applying a document: ModelInitializer {#sdk_guide_compositions_initializer}
 
@@ -425,7 +427,10 @@ application, sometimes several times for one id. It must:
 - be callable: an empty `std::function` makes the first call throw `std::bad_function_call`;
 - return instances whose `id()` equals the document id. The initializer looks instances up by the
   document id, but `serialize()` and @ref HydroCouple::SDK::IO::RunRecorder use `id()`, so a
-  mismatch produces documents and manifests that name the wrong component;
+  mismatch produces documents and manifests that name the wrong component. A component library
+  gives all its instances the same id; `adopt(instance, id, message)` gives a new one the
+  document's, and the document's directory as its reference directory. `CompositionRunner` does
+  this itself;
 - return instances in the Created state, so that their arguments can still be set, and keep them
   alive as long as the composition runs.
 
@@ -557,6 +562,45 @@ check a document against the components it has, as often as it likes:
 Checks that need initialized components (does the output exist, can the input consume it) happen
 only in `initialize()`.
 
+## Running a document: CompositionRunner {#sdk_guide_compositions_runner}
+
+@ref HydroCouple::SDK::CompositionRunner takes a document from its file to its recorded results. It
+applies the components with a `ModelInitializer`, builds the workflow, opens the writers, steps,
+records every component's outputs and writes the run manifest. Like the initializer, it loads no
+library: the resolver supplies the instances.
+
+@snippet ch12_composition_runner/main.cpp runner
+
+The document has two instances of the same class, one CSV writer and a manifest. Copied from the
+ctest run of `docs.example.ch12_composition_runner`:
+
+```text
+step 1
+step 2
+step 3
+completed after 3 steps
+manifest: run.json
+ids: main_stem, tributary
+all checks passed
+```
+
+- **What is recorded.** "csv" and "geopackage" writers get every output of a fixed-width kind.
+  "netcdf_ugrid" and "hdf5_ugrid" writers record one component on its own mesh; when several
+  components have a mesh, the writer block names one with a `component` key. Its `fields` replace an
+  item's units.
+- **When.** At each component's own time when all of them have a clock
+  (`Temporal::ITimeModelComponent`), at the step number otherwise. A component whose clock has not
+  moved adds nothing.
+- **How a run ends.** As "completed", as "failed", or as "stopped" when `max_steps`, the progress
+  callback, `requestStop()` or an early `finish()` ended it. In each case the files are closed and
+  the manifest says which.
+- **Step by step.** `step()` takes one step and says whether there are more; `finish()` ends the
+  run.
+
+`setOutputDirectory()` moves relative writer and manifest paths away from the document, and
+`setDefaultManifest()` names a manifest for documents that have none. The same runner is available
+in Python: see @ref sdk_guide_python.
+
 ## Writing a composition back
 
 `serialize(componentIds, message)` produces the document that describes the live composition, and
@@ -659,7 +703,7 @@ sidecar is portable only between machines of the same byte order. Kinds are spel
 | an \@uri plain path in an argument or chain-step payload | the document directory, when one is set |
 | an \@ref sidecar path | the sidecar directory, else the document directory, else the current directory |
 | `execution.results` of an "open" block | the document directory, when one is set |
-| writer `path` and `run.manifest` | whatever the host decides; the SDK does not resolve them |
+| writer `path` and `run.manifest` | with `CompositionRunner`, its output directory, else the document directory; otherwise whatever the host decides |
 
 The document directory is set by `initializeFromFile()` to the file's absolute parent, and by
 `setDocumentDirectory(directory)` for a document edited in memory (Composer sets it to the

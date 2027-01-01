@@ -409,6 +409,33 @@ public:
         const std::string &id) const;
 
     /*!
+     * \brief Gives a new instance its place in the document: the document's
+     *        id for it, and the document's directory for its relative paths.
+     *
+     * For the resolver of a host that creates instances from component
+     * libraries: a library gives every instance the same id. An instance that
+     * is no longer Created is left as it is.
+     *
+     * \param[in]  instance The instance the resolver is about to return.
+     * \param[in]  id       The document's id for it.
+     * \param[out] message  Why the instance cannot have the id.
+     * \return False when the instance has another id and is not an
+     *         AbstractModelComponent, which could take this one.
+     */
+    bool adopt(HydroCouple::IModelComponent &instance, const std::string &id,
+               std::string &message) const;
+
+    /*!
+     * \brief Removes every connection into the components of the last
+     *        document, with IOutput::removeConsumer().
+     *
+     * For a host that destroys the components after this initializer: the
+     * inputs then no longer point at the adapted outputs it owned. Call it
+     * while the components are alive.
+     */
+    void disconnect();
+
+    /*!
      * \brief Adapted outputs created while wiring connections (owned).
      *
      * IAdaptedOutputFactory::createAdaptedOutput() yields owning handles;

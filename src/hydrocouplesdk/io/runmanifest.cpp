@@ -433,7 +433,11 @@ bool RunRecorder::finishToFile(const std::filesystem::path &path,
             }
             entry.dimensions={"time"};
             for (auto *d:item->dimensions()) entry.dimensions.push_back(d->id());
-            if (entry.dimensions.size()!=entry.shape.size()) {message="recorded dimension rank mismatch";return false;}
+            if (entry.dimensions.size()!=entry.shape.size()) {
+                message="'"+item->modelComponent()->id()+"/"+entry.itemId+"' names "+std::to_string(entry.dimensions.size()-1)+
+                    " dimensions for values with "+std::to_string(entry.shape.size()-1);
+                return false;
+            }
             if (const auto *q=dynamic_cast<const HydroCouple::IQuantity *>(item->valueDefinition());q && q->unit() &&
                 (entry.units.empty() || entry.units==q->unit()->caption())) {
                 const auto *u=q->unit();entry.units=u->caption();

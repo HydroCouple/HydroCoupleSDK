@@ -3,6 +3,7 @@
 
 #include "stdafx.h"
 #include "hydrocouplesdk/io/modelinitializer.h"
+#include "hydrocouplesdk/component/abstractmodelcomponent.h"
 #include "hydrocouplesdk/component/resultsmodelcomponent.h"
 #include "hydrocouplesdk/io/sidecar.h"
 #include "hydrocouplesdk/io/uriresolver.h"
@@ -320,6 +321,46 @@ HydroCouple::IModelComponent *ModelInitializer::component(
             return opened.get();
     }
     return m_resolver ? m_resolver(id) : nullptr;
+}
+
+bool ModelInitializer::adopt(HydroCouple::IModelComponent &instance,
+                             const std::string &id,
+                             std::string &message) const
+{
+    if (instance.status() != HydroCouple::IModelComponent::ComponentStatus::Created)
+        return true;
+    if (instance.id() != id)
+    {
+        auto *sdk = dynamic_cast<AbstractModelComponent *>(&instance);
+        std::string reason = "it does not take the id the document gives it";
+        if (!sdk || !sdk->setInstanceId(id, reason))
+        {
+            message = "component '" + id + "': " + reason;
+            return false;
+        }
+    }
+    instance.setReferenceDirectory(m_documentDirectory.string());
+    return true;
+}
+
+void ModelInitializer::disconnect()
+{
+    for (const auto &block : m_spec.components)
+    {
+        HydroCouple::IModelComponent *target = component(block.id);
+        if (!target)
+            continue;
+        for (auto *input : target->inputs())
+        {
+            if (auto *multi = dynamic_cast<HydroCouple::IMultiInput *>(input))
+            {
+                for (auto *provider : multi->providers())
+                    (void)provider->removeConsumer(input);
+            }
+            else if (auto *provider = input->provider())
+                (void)provider->removeConsumer(input);
+        }
+    }
 }
 
 HydroCouple::IModelComponent *ModelInitializer::openRecordedComponent(

@@ -78,7 +78,8 @@ int CSVWriter::write(const Snapshot &snapshot)
             m_error = "field '" + field.itemId + "' comes from component '" +
                       field.componentId + "' as well as '" + extent.componentId +
                       "'; the CSV writer separates components only for an id "
-                      "the first snapshot carries from both";
+                      "the first snapshot carries from both, or one named to "
+                      "separateComponents()";
             return 4;
         }
         ++extent.timeLevels;

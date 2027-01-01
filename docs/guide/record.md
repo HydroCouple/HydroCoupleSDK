@@ -199,8 +199,9 @@ refuses a mesh that fails `MeshDefinition::validate()`. @ref HydroCouple::SDK::I
 (Node, Edge, Face) says where a field's values live; a UGRID field must have exactly as many values
 as its location has entities. @ref sdk_guide_mesh_packages describes meshes in more detail.
 
-The composition document's `writers` block (@ref sdk_guide_compositions) names writers, but the
-SDK does not build them: a host maps each block to a writer itself. The natural mapping is `type`
+The composition document's `writers` block (@ref sdk_guide_compositions) names writers.
+@ref HydroCouple::SDK::CompositionRunner builds them (@ref sdk_guide_compositions_runner); a host
+without it maps each block to a writer itself. The natural mapping is `type`
 to the class above, `path` to the constructor's path, `simulation` to the GeoPackage simulation
 name, and each `fields` entry to an `addField()` call; a UGRID writer also needs the host to supply
 the mesh and each field's location.
