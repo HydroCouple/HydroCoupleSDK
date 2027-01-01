@@ -349,6 +349,55 @@ def test_pull_driven_workflow(plugins):
     workflow.finish()
 
 
+@pytest.mark.parametrize("keep", ["workflow", "down"])
+def test_connections_last_as_long_as_the_components(plugins, keep):
+    """A function that returns what it built does not return its initializer."""
+    def build():
+        initializer = ModelInitializer(plugins)
+        initializer.initialize(chain())
+        up, down = initializer.components.values()
+        workflow = TimeSteppedWorkflow()
+        workflow.add_model_component(up)
+        workflow.add_model_component(down)
+        return workflow if keep == "workflow" else down
+
+    kept = build()
+    gc.collect()
+    down = kept.model_components[1] if keep == "workflow" else kept
+    assert down.inputs[0].provider.model_component.id == "up"
+
+
+@pytest.mark.parametrize("python", [False, True])
+def test_a_composition_that_nobody_needs_is_freed(plugins, python):
+    def alive():
+        gc.collect()
+        return sum(type(o) is ModelInitializer for o in gc.get_objects())
+
+    before = alive()
+    initializer = ModelInitializer(plugins, instances={"middle": Multiplier("middle")} if python else {})
+    initializer.initialize(python_between() if python else chain())
+    components = initializer.components
+    del initializer
+    assert alive() == before + (not python)
+    assert (components["down"].inputs[0].provider is None) == python
+    del components
+    assert alive() == before
+
+
+def test_components_move_to_a_new_composition(plugins):
+    first = ModelInitializer(plugins)
+    first.initialize({"components": [*chain()["components"], stage("last")],
+                      "connections": [link("up", "down"), link("down", "last")]})
+    up, down, last = first.components.values()
+    second = ModelInitializer(plugins, instances={"up": up, "down": down})
+    second.initialize(chain())
+    assert last.inputs[0].provider is None
+    del first, last
+    gc.collect()  # the first composition leaves the connections of the second alone
+    assert down.inputs[0].provider == up.outputs[0]
+    assert up.outputs[0].consumers == [down.inputs[0]]
+
+
 def test_a_document_is_written_back(plugins):
     initializer = ModelInitializer(plugins)
     initializer.initialize(chain())

@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace HydroCouple::SDK::Python {
@@ -108,6 +109,7 @@ class PythonInitializer
 {
     Instances m_instances;
     std::string m_problem; //!< An instance that does not fit the document.
+    bool m_connected = false; //!< There are connections to undo.
 
     bool outcome(bool ok, std::string &message) const
     {
@@ -131,8 +133,14 @@ public:
             });
     }
 
-    ~PythonInitializer()
+    ~PythonInitializer() { disconnect(); }
+
+    //! Undoes the connections of the last document. Does so once: a component
+    //! may have joined another composition since.
+    void disconnect() noexcept
     {
+        if (!std::exchange(m_connected, false))
+            return;
         try
         {
             initializer.disconnect();
@@ -145,12 +153,16 @@ public:
 
     bool openText(const std::string &json, const std::string &directory, std::string &message)
     {
+        disconnect();
+        m_connected = true;
         initializer.setDocumentDirectory(std::filesystem::absolute(pathOf(directory)));
         return outcome(initializer.initializeFromJsonText(json, message), message);
     }
 
     bool openFile(const std::string &path, std::string &message)
     {
+        disconnect();
+        m_connected = true;
         return outcome(initializer.initializeFromFile(pathOf(path), message), message);
     }
 

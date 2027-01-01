@@ -114,8 +114,10 @@ Inputs that take several providers (`IMultiInput`) cannot be written in Python y
 order: ['catchment', 'channel']
 ```
 
-`ModelInitializer` applies a document without running it, and writes it back with `serialize()`.
-`TimeSteppedWorkflow` and `PullDrivenWorkflow` are those of @ref sdk_guide_workflow.
+`ModelInitializer` applies a document without running it, and writes it back with `serialize()`. When
+one of the components is written in Python, keep the `ModelInitializer` for as long as you use them:
+the connections end with it. `TimeSteppedWorkflow` and `PullDrivenWorkflow` are those of
+@ref sdk_guide_workflow.
 
 ## The compiler of a component
 

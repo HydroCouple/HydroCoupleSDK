@@ -116,6 +116,7 @@ cdef extern from "composition_bridge.h" namespace "HydroCouple::SDK::Python" nog
                       string& message) except +
         bint openFile(const string& path, string& message) except +
         string serialize(const vector[string]& ids, string& message) except +
+        void disconnect()
         _CppInitializer initializer
 
     _CppTimeStepped* asTimeStepped(IWorkflowComponent* workflow)
@@ -166,6 +167,16 @@ cdef list _texts(const vector[string]& texts):
     return [texts[i].decode("utf-8", "replace") for i in range(texts.size())]
 
 
+# What a component keeps in place of its owner: that owner, and the initializer
+# that connected it, whose end undoes the connections. The two keep each other
+# alive. The garbage collector ends that, once nothing else needs them, by
+# emptying the dict, as hydrocouple's own connections are freed.
+@cython.no_gc_clear
+cdef class _Composed:
+    cdef object owner
+    cdef dict initializer
+
+
 # The C++ runner and initializer point at the component instances until they
 # are destroyed, so the instances have to go last. They are held in a tuple,
 # which the garbage collector cannot empty, by classes it does not clear
@@ -192,8 +203,16 @@ cdef class _Host:
             component = self._libraries.create(info_id, id)
             self._given[id] = component
         cdef CppModelComponentWrapper wrapper = model_component(component)
+        if isinstance(wrapper._owner, _Composed):
+            # It is initialized again, which may replace its inputs and
+            # outputs: the composition it was in lets go of them first.
+            for other in (<_Composed>wrapper._owner).initializer.values():
+                (<_Host>other)._disconnect()
         self._instances += (wrapper,)
         return wrapper._ptr
+
+    cdef void _disconnect(self) noexcept:
+        pass
 
     cdef object _reraise(self):
         """Raises what a callback kept, if it kept something."""
@@ -458,7 +477,9 @@ cdef class ModelInitializer(_Host):
 
     Creates, configures and connects the components. ``workflow``,
     ``writers`` and ``run`` are only read; :class:`CompositionRunner` acts on
-    them. The connections are undone when this object goes.
+    them. The connections last as long as this object or one of its
+    components, unless the component is given to another composition. When a
+    component is written in Python, they end with this object: keep it.
 
     :param components: as for :class:`CompositionRunner`.
     :param instances: as for :class:`CompositionRunner`.
@@ -472,6 +493,9 @@ cdef class ModelInitializer(_Host):
 
     def __dealloc__(self):
         del self._initializer
+
+    cdef void _disconnect(self) noexcept:
+        self._initializer.disconnect()
 
     def initialize(self, document, directory=None):
         """Apply a document, given as for :meth:`CompositionRunner.open`.
@@ -495,6 +519,25 @@ cdef class ModelInitializer(_Host):
                 ok = self._initializer.openFile(source, message)
         if not ok:
             raise self._problem(message.decode("utf-8", "replace"))
+        self._stay_with_components()
+
+    cdef void _stay_with_components(self) except *:
+        cdef CppModelComponentWrapper component
+        cdef _Composed composed
+        # The C++ side of a component written in Python refers to it where the
+        # garbage collector does not see it, so the cycle would never end.
+        if not all(isinstance(given, CppModelComponentWrapper)
+                   for given in self._given.values()):
+            return
+        for instance in self._instances:
+            component = <CppModelComponentWrapper>instance
+            if isinstance(component._owner, _Composed):
+                composed = <_Composed>component._owner
+            else:
+                composed = _Composed()
+                composed.owner = component._owner
+                component._owner = composed
+            composed.initializer = {"initializer": self}
 
     @property
     def components(self) -> dict:
