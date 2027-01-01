@@ -13,6 +13,7 @@
 #include "hydrocouplesdk/data/argument1d.h"
 #include "hydrocouplesdk/data/exchangeitems1d.h"
 #include "hydrocouplesdk/io/meshdefinition.h"
+#include "hydrocouplesdk/io/outputrecorder.h"
 #include "hydrocouplesdk/io/resultreader.h"
 #include "hydrocouplesdk/io/runmanifest.h"
 #include "hydrocouplesdk/spatial/layeredmeshexchangeitems.h"
@@ -764,6 +765,59 @@ TEST(CompositionRunnerTest, RecordsAMeshComponentOnItsOwnMesh)
     EXPECT_STREQ(units, "ft");
     EXPECT_STREQ(standardName, "sea_floor_depth_below_sea_surface");
 #endif
+}
+
+// The runner's recorder, driven by a loop of one's own.
+TEST(OutputRecorderTest, RecordsALoopOfOnesOwn)
+{
+    const auto dir = artifactDir("recorder");
+    TimedStage fast(4, 0.25), slow(2, 1.0);
+    std::string message;
+    ASSERT_TRUE(fast.setInstanceId("fast", message) && slow.setInstanceId("slow", message));
+    for (auto *stage : {&fast, &slow})
+    {
+        stage->initialize();
+        (*stage->gain)[0] = 1.0;
+        ASSERT_TRUE(stage->validate().empty());
+        stage->prepare();
+    }
+    IO::OutputRecorder recorder({&fast, &slow}, dir, "mine");
+    recorder.run().addComponent(&slow);
+    recorder.run().addComponent(&fast);
+    ASSERT_TRUE(recorder.open({{"csv", "results.csv", {}}}, message)) << message;
+    for (int step = 0; step < 4; ++step)
+    {
+        fast.update();
+        if (step % 2 == 1)
+            slow.update();
+        ASSERT_TRUE(recorder.record(message)) << message;
+        ASSERT_TRUE(recorder.record(message)) << message; // nothing new to record
+    }
+    EXPECT_TRUE(recorder.close().empty());
+    EXPECT_TRUE(recorder.manifestPath().empty());
+    ASSERT_TRUE(recorder.writeManifest("run.json", RunStatus::Stopped, message)) << message;
+    EXPECT_EQ(recorder.manifestPath(), dir / "run.json");
+
+    IO::RunManifest manifest;
+    ASSERT_TRUE(IO::RunManifest::read(dir / "run.json", manifest, message)) << message;
+    EXPECT_EQ(manifest.id, "mine");
+    EXPECT_EQ(manifest.status, RunStatus::Stopped);
+    ASSERT_EQ(manifest.components.size(), 2u);
+    EXPECT_EQ(manifest.components[0].id, "slow");
+    const auto *fastOut = manifest.entry("fast", "out"), *slowOut = manifest.entry("slow", "out");
+    ASSERT_TRUE(fastOut && slowOut);
+    EXPECT_EQ(valuesOf(manifest, *fastOut), (std::vector<double>{1, 1, 1, 1}));
+    // The slow stage is recorded where it starts, and then as it advances.
+    EXPECT_EQ(slowOut->shape.front(), 3);
+}
+
+TEST(OutputRecorderTest, RefusesTwoComponentsOfOneId)
+{
+    Stage first, second; // both "stage.library", as a library names them
+    IO::OutputRecorder recorder({&first, &second}, artifactDir("recorder-ids"));
+    std::string message;
+    EXPECT_FALSE(recorder.open({}, message));
+    EXPECT_EQ(message, "two components have the id 'stage.library'");
 }
 
 #ifdef HYDROCOUPLESDK_HAVE_GEOPACKAGE
