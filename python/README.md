@@ -30,6 +30,23 @@ and can be stopped. Components written in Python take part too. The guide has
 all of it: [Compositions from
 Python](https://www.hydrocouple.org/HydroCoupleSDK/guide/python.html).
 
+## Results, meshes and rasters
+
+```python
+depth = result.read("river", "depth")          # every time, as a NumPy array
+last = result.read("river", "depth", time=-1)
+
+from hydrocouplesdk.io import Raster, read_run, read_ugrid_mesh
+
+run = read_run("out/run.json")                 # a run from before
+mesh = read_ugrid_mesh("river.nc")
+elevations = Raster("dem.tif").read()
+```
+
+`hydrocouplesdk.io` also writes NetCDF, HDF5, GeoPackage and CSV files, and
+records a time loop of your own: [Files from
+Python](https://www.hydrocouple.org/HydroCoupleSDK/guide/python_files.html).
+
 ## Building a component
 
 The wheel carries the SDK's headers (and the HydroCouple interface headers

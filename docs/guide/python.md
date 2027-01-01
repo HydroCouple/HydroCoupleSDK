@@ -42,7 +42,8 @@ From a terminal:
 python -m hydrocouplesdk run composition.json --components plugins --output out
 ```
 
-The result holds the components, whose outputs can still be read:
+What was recorded is read with `result.read("channel", "flow")`, every step of it: see
+@ref sdk_guide_python_files. The result also holds the components, whose outputs can still be read:
 
 @snippet python_composition/run.py values
 
@@ -116,8 +117,9 @@ order: ['catchment', 'channel']
 
 `ModelInitializer` applies a document without running it, and writes it back with `serialize()`. When
 one of the components is written in Python, keep the `ModelInitializer` for as long as you use them:
-the connections end with it. `TimeSteppedWorkflow` and `PullDrivenWorkflow` are those of
-@ref sdk_guide_workflow.
+the connections end with it.
+`TimeSteppedWorkflow` and `PullDrivenWorkflow` are those of @ref sdk_guide_workflow. `RunRecorder`
+records such a loop: see @ref sdk_guide_python_files.
 
 ## The compiler of a component
 

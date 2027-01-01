@@ -16,13 +16,14 @@ target_compile_definitions(catchment PRIVATE COMPONENT=CatchmentComponent INFO_I
 add_library(channel MODULE example.cpp)
 target_compile_definitions(channel PRIVATE COMPONENT=ChannelComponent INFO_ID="example.channel")
 add_library(stage MODULE stage.cpp)
+add_library(field MODULE field.cpp)
 
-foreach(target serial_coupling catchment channel stage)
+foreach(target serial_coupling catchment channel stage field)
     target_link_libraries(${target} PRIVATE HydroCoupleSDK::HydroCoupleSDK)
 endforeach()
 # The same folder whatever the generator, with the libraries in folders of
 # their own as downloaded components are.
-foreach(target catchment channel stage)
+foreach(target catchment channel stage field)
     set_target_properties(${target} PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/plugins/${target}>")
 endforeach()

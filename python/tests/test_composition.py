@@ -203,7 +203,7 @@ def test_a_failing_component_is_named(plugins, output):
 
     document["components"][1] = stage("down", fail_at=-2)  # throws in C++
     with pytest.raises(CompositionError, match="the stage broke"):
-        run(document, plugins)
+        run(document, plugins, output=output)
 
 
 def test_a_refused_argument_is_named(plugins):
@@ -415,12 +415,14 @@ def test_a_document_is_written_back(plugins):
         ModelInitializer(plugins).initialize(document)
 
 
-def test_the_code_of_the_guide(plugins, output):
+@pytest.mark.parametrize("script, page", [("python_composition/run.py", "python.md"),
+                                          ("python_files/files.py", "python_files.md")])
+def test_the_code_of_the_guide(plugins, output, script, page):
     docs = EXAMPLE.parents[1] / "docs"
-    done = subprocess.run([sys.executable, docs / "examples" / "python_composition" / "run.py", plugins, output],
+    done = subprocess.run([sys.executable, docs / "examples" / script, plugins, output],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    page = (docs / "guide" / "python.md").read_text(encoding="utf-8").splitlines()
+    page = (docs / "guide" / page).read_text(encoding="utf-8").splitlines()
     assert [line for line in done.stdout.splitlines() if line not in page] == []
 
 

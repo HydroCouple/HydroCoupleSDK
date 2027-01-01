@@ -33,6 +33,7 @@ runs, and the output shown is that program's output. Build them with
 - @subpage sdk_guide_record
 - @subpage sdk_guide_mesh_packages
 - @subpage sdk_guide_python
+- @subpage sdk_guide_python_files
 
 ## Advanced topics
 

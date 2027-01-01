@@ -106,29 +106,34 @@ foreach(_sdk_target HydroCoupleSDK HydroCoupleTools)
     endif()
 endforeach()
 
-# ── The Python module ─────────────────────────────────────────────────────
-set(_core_pyx "${CMAKE_CURRENT_SOURCE_DIR}/hydrocouplesdk/_core.pyx")
-add_custom_command(
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/_core.cpp"
-    COMMAND "${Python_EXECUTABLE}" -m cython -3 --cplus
-            --output-file "${CMAKE_CURRENT_BINARY_DIR}/_core.cpp" "${_core_pyx}"
-    DEPENDS "${_core_pyx}"
-    COMMENT "Cythonizing _core.pyx"
-    VERBATIM)
-Python_add_library(hydrocouplesdk_core MODULE USE_SABI 3.10 WITH_SOABI
-    "${CMAKE_CURRENT_BINARY_DIR}/_core.cpp")
-target_compile_features(hydrocouplesdk_core PRIVATE cxx_std_20)
-target_compile_definitions(hydrocouplesdk_core PRIVATE CYTHON_LIMITED_API=1)
-target_include_directories(hydrocouplesdk_core PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/src" "${_hydrocouple_package_include}")
-target_link_libraries(hydrocouplesdk_core PRIVATE HydroCoupleSDK)
-set_target_properties(hydrocouplesdk_core PROPERTIES OUTPUT_NAME _core)
-if(APPLE)
-    set_property(TARGET hydrocouplesdk_core PROPERTY INSTALL_RPATH "@loader_path/lib")
-elseif(UNIX)
-    set_property(TARGET hydrocouplesdk_core PROPERTY INSTALL_RPATH "$ORIGIN/lib")
-endif()
-install(TARGETS hydrocouplesdk_core LIBRARY DESTINATION .)
+# ── The Python modules ────────────────────────────────────────────────────
+function(add_python_module name)
+    set(_pyx "${CMAKE_CURRENT_SOURCE_DIR}/hydrocouplesdk/${name}.pyx")
+    add_custom_command(
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}.cpp"
+        COMMAND "${Python_EXECUTABLE}" -m cython -3 --cplus
+                --output-file "${CMAKE_CURRENT_BINARY_DIR}/${name}.cpp" "${_pyx}"
+        DEPENDS "${_pyx}"
+        COMMENT "Cythonizing ${name}.pyx"
+        VERBATIM)
+    set(_target hydrocouplesdk${name})
+    Python_add_library(${_target} MODULE USE_SABI 3.10 WITH_SOABI
+        "${CMAKE_CURRENT_BINARY_DIR}/${name}.cpp")
+    target_compile_features(${_target} PRIVATE cxx_std_20)
+    target_compile_definitions(${_target} PRIVATE CYTHON_LIMITED_API=1)
+    target_include_directories(${_target} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src" "${_hydrocouple_package_include}")
+    target_link_libraries(${_target} PRIVATE HydroCoupleSDK)
+    set_target_properties(${_target} PROPERTIES OUTPUT_NAME ${name})
+    if(APPLE)
+        set_property(TARGET ${_target} PROPERTY INSTALL_RPATH "@loader_path/lib")
+    elseif(UNIX)
+        set_property(TARGET ${_target} PROPERTY INSTALL_RPATH "$ORIGIN/lib")
+    endif()
+    install(TARGETS ${_target} LIBRARY DESTINATION .)
+endfunction()
+add_python_module(_core)
+add_python_module(_files)
 
 # MeshKit is linked privately and statically into HydroCoupleTools. Its own
 # install rules also add its static archives, headers and CMake package,

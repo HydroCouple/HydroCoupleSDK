@@ -11,6 +11,15 @@ MAJOR.MINOR must match the interface headers it is built against
 
 ## [Unreleased]
 
+### Added
+
+- `hydrocouplesdk.io` reads recorded runs, UGRID meshes and rasters into NumPy
+  arrays, and writes NetCDF, HDF5, GeoPackage and CSV files, with the SDK's own
+  readers and writers. `RunResult.read()` gives the recorded values of a run.
+- `IO::OutputRecorder`, and `RunRecorder` in Python: the part of
+  `CompositionRunner` that records, for a time loop of one's own. It refuses
+  two components with the same id, which a run manifest cannot tell apart.
+
 ## [2.0.0-beta.3] — 2027-01-01
 
 Compositions run from Python. Built against the HydroCouple 2.0.0-beta.2
