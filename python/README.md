@@ -47,11 +47,12 @@ is found.
 | GeoPackage output                 | yes          |
 | YAML compositions                 | yes          |
 | Tools library (MeshKit meshing)   | yes          |
-| GDAL, MPI, Kokkos, LibTorch       | no: build the SDK from source |
+| GDAL rasters                      | yes: GDAL's own formats, such as GeoTIFF and ASCII grids |
+| MPI, Kokkos, LibTorch             | no: build the SDK from source |
 
-NetCDF, HDF5, SQLite and yaml-cpp are linked statically and privately into
-the SDK libraries; no public SDK header includes them, so consumers need none
-of them.
+GDAL, NetCDF, HDF5, SQLite and yaml-cpp are linked statically and privately
+into the SDK libraries; no public SDK header includes them, so consumers need
+none of them. Their licenses are in the wheel's `.dist-info/licenses` folder.
 
 Wheels are built for Linux (manylinux_2_28, x86_64 and aarch64), macOS 11+
 (arm64 and x86_64) and Windows (x64). The package version follows the SDK's:

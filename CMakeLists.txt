@@ -367,12 +367,13 @@ endif()
 
 target_link_libraries(HydroCoupleSDK
     PUBLIC
-        $<$<BOOL:${USE_GDAL}>:GDAL::GDAL>
         # USE_MPI is a PUBLIC definition and the installed
         # abstractmodelcomponent.h includes <mpi.h>, so consumers of an
         # MPI-enabled SDK need the MPI usage requirements too.
         $<$<BOOL:${USE_MPI}>:MPI::MPI_CXX>
     PRIVATE
+        # No public header includes GDAL, and its symbols are not exported.
+        $<$<BOOL:${USE_GDAL}>:GDAL::GDAL>
         $<$<BOOL:${USE_OPENMP}>:OpenMP::OpenMP_CXX>
         $<$<BOOL:${USE_KOKKOS}>:Kokkos::kokkos>
 )

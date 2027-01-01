@@ -10,7 +10,7 @@ build, taken from the top-level `CMakeLists.txt`, `cmake/FetchMeshKit.cmake` and
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `USE_GDAL` | OFF | Find GDAL (required) and build raster data items and GDAL-based input; GDAL becomes a public dependency |
+| `USE_GDAL` | OFF | Find GDAL (required) and build raster data items and GDAL-based input |
 | `USE_NETCDF` | OFF | Find netCDF (config package `netCDF::netcdf`, else a header and library search) and build the NetCDF UGRID writer and reader and mesh packages |
 | `USE_HDF5` | OFF | Find HDF5 and its high-level library (config package, else CMake's FindHDF5 with the C and HL components; zlib is chained for static archives) and build the HDF5 UGRID writer and reader |
 | `USE_GEOPACKAGE` | OFF | Find SQLite (`unofficial::sqlite3::sqlite3`, else FindSQLite3) and build the GeoPackage writer |
@@ -104,8 +104,8 @@ output for review.
 | `HYDROCOUPLESDK_WITH_NLOHMANN_PACKAGE` | Whether the SDK was built against an nlohmann_json package (then the package finds it for you) |
 
 The package resolves the dependencies its targets need: `HydroCouple` (when built against that
-package), `nlohmann_json` (when built against a package), `MPI` and `GDAL` (when enabled). It does
-not look for HDF5, NetCDF, SQLite, yaml-cpp, Kokkos or OpenMP, which are private to the shared
+package), `nlohmann_json` (when built against a package) and `MPI` (when enabled). It does not
+look for GDAL, HDF5, NetCDF, SQLite, yaml-cpp, Kokkos or OpenMP, which are private to the shared
 library.
 
 ## Compile definitions

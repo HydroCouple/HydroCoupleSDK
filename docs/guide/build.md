@@ -170,15 +170,15 @@ cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/hydrocouplesdk
 - the target `HydroCoupleSDK::HydroCoupleSDK` and, if the SDK was built with `BUILD_TOOLS`,
   `HydroCoupleSDK::HydroCoupleTools`;
 - the usage requirements those targets need: the interface headers (through the interface package
-  or the installed copies), nlohmann/json, and, for an SDK built with them, MPI and GDAL;
+  or the installed copies), nlohmann/json, and, for an SDK built with it, MPI;
 - variables that report how the SDK was built, `HYDROCOUPLESDK_WITH_MPI`, `_WITH_KOKKOS`,
   `_WITH_GDAL`, `_WITH_HDF5`, `_WITH_GEOPACKAGE`, `_WITH_NETCDF`, `_WITH_TOOLS`, `_WITH_YAML_CPP`,
   so a consumer can branch on them.
 
-HDF5, NetCDF, SQLite, yaml-cpp, Kokkos and OpenMP are linked into the shared SDK privately and
+GDAL, HDF5, NetCDF, SQLite, yaml-cpp, Kokkos and OpenMP are linked into the shared SDK privately and
 appear in no installed header, so a consumer of an SDK built with them does not need to find them.
-MPI and GDAL are public: an MPI-enabled SDK's `abstractmodelcomponent.h` includes `mpi.h`, and a
-GDAL-enabled SDK links GDAL publicly, so the package finds both for its consumers.
+MPI is public: an MPI-enabled SDK's `abstractmodelcomponent.h` includes `mpi.h`, so the package
+finds it for its consumers.
 
 The SDK's `examples/serial_coupling/` and `examples/analysis_reopen/` each have a standalone
 `CMakeLists.txt` that consumes only the installed package; building them that way is the check

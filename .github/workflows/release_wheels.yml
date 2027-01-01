@@ -80,9 +80,11 @@ jobs:
           path: vcpkg
           fetch-depth: 0
 
+      # nasm builds libjpeg-turbo on Intel processors.
       - name: Bootstrap vcpkg (macOS)
         if: runner.os == 'macOS'
         run: |
+          brew install --quiet nasm
           ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
           echo "VCPKG_ROOT=${{ github.workspace }}/vcpkg" >> "$GITHUB_ENV"
 
@@ -94,12 +96,14 @@ jobs:
           "VCPKG_ROOT=${{ github.workspace }}\vcpkg" >> $env:GITHUB_ENV
 
       # vcpkg's binary cache, kept between runs. The Linux container reaches
-      # the host's workspace under /host.
+      # the host's workspace under /host. It is saved even when the build fails,
+      # so the next try does not build GDAL again.
       - name: Restore the vcpkg binary cache
-        uses: actions/cache@v6
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/.vcpkg-cache
-          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'python/CMakeLists.txt') }}-${{ github.run_id }}
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'python/CMakeLists.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'python/CMakeLists.txt') }}-
             vcpkg-${{ runner.os }}-${{ runner.arch }}-
@@ -122,6 +126,13 @@ jobs:
         with:
           package-dir: python
           output-dir: wheelhouse
+
+      - name: Save the vcpkg binary cache
+        if: always() && steps.vcpkg-cache.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.vcpkg-cache
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
       - name: Upload the wheel
         uses: actions/upload-artifact@v7

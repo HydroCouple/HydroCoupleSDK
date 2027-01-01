@@ -35,8 +35,8 @@ has new members, so its layout differs.
 - `hydrocouplesdk` on PyPI: a binary wheel (`python/`, scikit-build-core) of
   the SDK's headers with the interface headers they include, the
   HydroCoupleSDK and HydroCoupleTools shared libraries and the CMake package,
-  built with NetCDF, HDF5, GeoPackage, YAML and the tools library. The IO
-  backends are static and private, so `find_package(HydroCoupleSDK)` from the
+  built with GDAL, NetCDF, HDF5, GeoPackage, YAML and the tools library. The
+  IO backends are static and private, so `find_package(HydroCoupleSDK)` from the
   wheel resolves no other package; scikit-build-core projects find it through
   a `cmake.prefix` entry point, others through `python -m hydrocouplesdk
   --prefix`. One py3-none wheel per platform (manylinux_2_28 x86_64/aarch64,
@@ -56,6 +56,9 @@ has new members, so its layout differs.
   zeros from a provider added after it, without a message.
 - CI and the wheels are built against the interface release `v2.0.0-beta.1`
   instead of the interface's `dev` branch.
+- GDAL is a private dependency: `find_package(HydroCoupleSDK)` no longer looks
+  for it, and a target that uses GDAL itself has to link it. No public header
+  includes GDAL.
 - MeshKit is pinned at 0.3.0.
 - The shared library exports only the SDK's own symbols and the NetCDF and
   HDF5 C APIs. It exported those of GDAL, PROJ and yaml-cpp too, which a
