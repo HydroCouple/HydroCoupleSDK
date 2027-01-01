@@ -279,6 +279,100 @@ bool readConnectivity(int ncid, const std::string &name,
     return true;
 }
 
+//! Reads the names of the edges, when the mesh says where they are.
+bool readEdgeNames(int ncid, int topologyVar, MeshDefinition &mesh,
+                   std::string &message)
+{
+    const std::string name = textAttribute(ncid, topologyVar, "edge_id");
+
+    if (name.empty())
+    {
+        return true;
+    }
+
+    int varId = -1, rank = 0, dimId = -1;
+    nc_type type = NC_NAT;
+    size_t length = 0;
+
+    if (nc_inq_varid(ncid, name.c_str(), &varId) != NC_NOERR
+        || nc_inq_var(ncid, varId, nullptr, &type, &rank, nullptr, nullptr) != NC_NOERR
+        || type != NC_STRING || rank != 1
+        || nc_inq_vardimid(ncid, varId, &dimId) != NC_NOERR
+        || nc_inq_dimlen(ncid, dimId, &length) != NC_NOERR
+        || length != mesh.edgeNodes.size())
+    {
+        message = name + " does not hold one name per edge.";
+        return false;
+    }
+
+    std::vector<char *> names(length, nullptr);
+
+    if (nc_get_var_string(ncid, varId, names.data()) != NC_NOERR)
+    {
+        message = "The edge names in " + name + " could not be read.";
+        return false;
+    }
+
+    for (const char *text : names)
+    {
+        mesh.edgeIds.emplace_back(text != nullptr ? text : "");
+    }
+
+    nc_free_string(length, names.data());
+
+    return true;
+}
+
+//! Reads the course of the edges, a CF line geometry, when there is one.
+bool readEdgeLines(int ncid, int topologyVar, MeshDefinition &mesh,
+                   std::string &message)
+{
+    const std::string name = textAttribute(ncid, topologyVar, "edge_geometry");
+
+    if (name.empty())
+    {
+        return true;
+    }
+
+    int varId = -1;
+
+    if (nc_inq_varid(ncid, name.c_str(), &varId) != NC_NOERR
+        || textAttribute(ncid, varId, "geometry_type") != "line")
+    {
+        message = name + " is not a line geometry.";
+        return false;
+    }
+
+    const std::vector<std::string> coordinates =
+        splitNames(textAttribute(ncid, varId, "node_coordinates"));
+    std::vector<double> counts;
+
+    if (coordinates.size() < 2)
+    {
+        message = name + " does not name both coordinates of its lines.";
+        return false;
+    }
+
+    if (!readDoubles(ncid, textAttribute(ncid, varId, "node_count"), counts, message)
+        || !readDoubles(ncid, coordinates[0], mesh.edgeLineX, message)
+        || !readDoubles(ncid, coordinates[1], mesh.edgeLineY, message)
+        || (coordinates.size() > 2
+            && !readDoubles(ncid, coordinates[2], mesh.edgeLineZ, message)))
+    {
+        return false;
+    }
+
+    mesh.edgeLineOffsets.push_back(0);
+
+    for (const double count : counts)
+    {
+        mesh.edgeLineOffsets.push_back(mesh.edgeLineOffsets.back()
+                                       + static_cast<int64_t>(count));
+    }
+
+    return true;
+}
+
 } // namespace
 
 std::vector<std::string> ugridMeshNames(const std::filesystem::path &path,
@@ -467,6 +561,12 @@ bool readUGRIDMesh(const std::filesystem::path &path,
                     {raw[edge * columns] - startIndex,
                      raw[edge * columns + 1] - startIndex});
             }
+        }
+
+        if (!readEdgeNames(ncid, topologyVar, mesh, message)
+            || !readEdgeLines(ncid, topologyVar, mesh, message))
+        {
+            return false;
         }
     }
 

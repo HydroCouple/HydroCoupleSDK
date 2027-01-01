@@ -31,7 +31,12 @@
  * \c MESH (with \c long_name); \c MESH_node_x, \c MESH_node_y and optional
  * \c MESH_node_z (all listed in \c node_coordinates, with the units given to
  * setCoordinateUnits()); \c MESH_face_nodes (int64, \c _FillValue -1,
- * int64 \c start_index 0) and \c MESH_edge_nodes; \c time (double, Modified
+ * int64 \c start_index 0) and \c MESH_edge_nodes; for named edges the
+ * strings \c MESH_edge_id (topology attribute \c edge_id), and for edges that
+ * bend the CF line geometry \c MESH_edge_line (topology attribute
+ * \c edge_geometry, repeated as \c geometry on every edge field) with
+ * \c MESH_edge_line_node_count, \c MESH_edge_line_x, \c MESH_edge_line_y and
+ * optional \c MESH_edge_line_z; \c time (double, Modified
  * Julian Days: units "days since 1858-11-17 00:00:00", calendar "standard";
  * see cftimeaxis.h; snapshot times are Julian days); one double
  * variable per registered field over (time, location), shuffled and

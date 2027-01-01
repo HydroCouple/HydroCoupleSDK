@@ -57,6 +57,18 @@ struct HYDROCOUPLESDK_EXPORT MeshDefinition
     std::vector<int64_t> faceNodes;       //!< Concatenated node indexes.
 
     std::vector<std::array<int64_t, 2>> edgeNodes; //!< Optional edge endpoints (two node indexes per edge).
+    std::vector<std::string> edgeIds; //!< Optional edge names, one per edge (a pipe's or a reach's ID in its model).
+
+    /*!
+     * Optional course of the edges that do not run straight between their
+     * nodes: a pipe's alignment, a river reach. Edge e follows the vertices
+     * [edgeLineOffsets[e] .. edgeLineOffsets[e+1]), its two ends included.
+     * All edges have a course or none has.
+     */
+    std::vector<int64_t> edgeLineOffsets; //!< Size edgeCount()+1 when non-empty.
+    std::vector<double> edgeLineX;        //!< Vertex x coordinates, edge after edge.
+    std::vector<double> edgeLineY;        //!< Vertex y coordinates (same length).
+    std::vector<double> edgeLineZ;        //!< Optional vertex elevations (same length).
 
     /*!
      * \brief Number of nodes.
@@ -109,8 +121,9 @@ struct HYDROCOUPLESDK_EXPORT MeshDefinition
      *
      * Requires non-empty nodeX and nodeY of equal length, nodeZ empty or of
      * the same length, faceNodeOffsets (when present) starting at 0, ending
-     * at faceNodes.size() and non-decreasing, and every face and edge node
-     * index in [0, nodeCount()).
+     * at faceNodes.size() and non-decreasing, every face and edge node
+     * index in [0, nodeCount()), edgeIds empty or one per edge, and a course
+     * of at least two vertices for every edge when edgeLineOffsets is given.
      *
      * \param[out] message Failure description when returning false (each
      *                     begins "MeshDefinition: "); cleared on success.

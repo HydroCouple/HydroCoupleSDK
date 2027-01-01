@@ -15,6 +15,7 @@
 #include <netcdf.h>
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -227,6 +228,157 @@ TEST(UGRIDReaderTest, ConvertsAOneBasedFileToZeroBased)
         << "the file's one-based indices were not converted";
     EXPECT_EQ(read.faceNodeOffsets.back(), 3)
         << "the fill padding was read as a node";
+}
+
+namespace {
+
+//! Two pipes in a row, the first with a bend, and their names.
+MeshDefinition bentNetwork()
+{
+    MeshDefinition network;
+    network.meshName = "network";
+    network.nodeX = {0.0, 10.0, 20.0};
+    network.nodeY = {0.0, 0.0, 5.0};
+    network.edgeNodes = {{0, 1}, {1, 2}};
+    network.edgeIds = {"C1", "C 2"};
+    network.edgeLineOffsets = {0, 4, 6};
+    network.edgeLineX = {0.0, 2.0, 8.0, 10.0, 10.0, 20.0};
+    network.edgeLineY = {0.0, 3.0, 3.0, 0.0, 0.0, 5.0};
+    network.edgeLineZ = {9.0, 8.0, 7.0, 6.0, 6.0, 4.0};
+
+    return network;
+}
+
+} // namespace
+
+TEST(UGRIDReaderTest, RoundTripsTheNamesAndTheCourseOfTheEdges)
+{
+    const std::filesystem::path path = artifact("ugrid_bent_network.nc");
+
+    for (const bool raised : {true, false})
+    {
+        std::filesystem::remove(path);
+        MeshDefinition original = bentNetwork();
+
+        if (!raised)
+        {
+            original.edgeLineZ.clear();
+        }
+
+        {
+            NetCDFUGRIDWriter writer(path, original);
+            writer.addField("flow", MeshLocation::Edge, "m3 s-1");
+            ASSERT_EQ(writer.initialize(), 0) << writer.errorMessage();
+            writer.finalize();
+        }
+
+        std::string message;
+        MeshDefinition read;
+
+        ASSERT_TRUE(readUGRIDMesh(path, "", read, message)) << message;
+
+        EXPECT_EQ(read.edgeNodes, original.edgeNodes);
+        EXPECT_EQ(read.edgeIds, original.edgeIds);
+        EXPECT_EQ(read.edgeLineOffsets, original.edgeLineOffsets);
+        EXPECT_EQ(read.edgeLineX, original.edgeLineX);
+        EXPECT_EQ(read.edgeLineY, original.edgeLineY);
+        EXPECT_EQ(read.edgeLineZ, original.edgeLineZ);
+    }
+
+    // Any CF reader finds the lines from the data variable itself.
+    int ncid = -1, varId = -1;
+    char text[64] = {};
+    ASSERT_EQ(nc_open(path.string().c_str(), NC_NOWRITE, &ncid), NC_NOERR);
+    ASSERT_EQ(nc_inq_varid(ncid, "flow", &varId), NC_NOERR);
+    ASSERT_EQ(nc_get_att_text(ncid, varId, "geometry", text), NC_NOERR);
+    EXPECT_STREQ(text, "network_edge_line");
+    ASSERT_EQ(nc_close(ncid), NC_NOERR);
+}
+
+TEST(UGRIDReaderTest, RefusesEdgeNamesAndCoursesThatDoNotFitTheEdges)
+{
+    std::string message;
+    ASSERT_TRUE(bentNetwork().validate(message)) << message;
+
+    const auto refused = [&message](auto &&spoil) {
+        MeshDefinition network = bentNetwork();
+        spoil(network);
+        message.clear();
+
+        return !network.validate(message) && !message.empty();
+    };
+
+    EXPECT_TRUE(refused([](MeshDefinition &m) { m.edgeIds.pop_back(); }));
+    EXPECT_TRUE(refused([](MeshDefinition &m) { m.edgeLineOffsets.pop_back(); }));
+    EXPECT_TRUE(refused([](MeshDefinition &m) { m.edgeLineOffsets.front() = 1; }));
+    EXPECT_TRUE(refused([](MeshDefinition &m) { m.edgeLineOffsets.back() = 5; }));
+    EXPECT_TRUE(refused([](MeshDefinition &m) { m.edgeLineY.pop_back(); }));
+    EXPECT_TRUE(refused([](MeshDefinition &m) { m.edgeLineZ.pop_back(); }));
+    // One course for two edges, and a vertex that belongs to no edge.
+    EXPECT_TRUE(refused([](MeshDefinition &m) { m.edgeLineOffsets = {0, 6}; }));
+    EXPECT_TRUE(refused([](MeshDefinition &m) {
+        m.edgeLineX.push_back(1.0);
+        m.edgeLineY.push_back(1.0);
+        m.edgeLineZ.push_back(1.0);
+    }));
+    // One vertex is a point, not a course.
+    EXPECT_TRUE(refused([](MeshDefinition &m) { m.edgeLineOffsets[1] = 5; }));
+}
+
+TEST(UGRIDReaderTest, SaysWhichEdgeNamesOrCoursesItCannotRead)
+{
+    const std::filesystem::path path = artifact("ugrid_spoiled_network.nc");
+
+    //! Points an attribute of a variable of the network's file elsewhere.
+    const auto point = [](int ncid, const char *variable, const char *attribute,
+                          const std::string &value) {
+        int varId = -1;
+        ASSERT_EQ(nc_inq_varid(ncid, variable, &varId), NC_NOERR);
+        ASSERT_EQ(nc_put_att_text(ncid, varId, attribute, value.size(), value.c_str()),
+                  NC_NOERR);
+    };
+    using Spoil = std::function<void(int)>;
+    const std::vector<std::pair<std::string, Spoil>> cases = {
+        {"network_edge_line_node_count",
+         [&](int file) { point(file, "network", "edge_id", "network_edge_line_node_count"); }},
+        {"names",
+         [&](int file) { // Three names, one per node.
+             int dimension = -1, varId = -1;
+             ASSERT_EQ(nc_inq_dimid(file, "network_nNodes", &dimension), NC_NOERR);
+             ASSERT_EQ(nc_def_var(file, "names", NC_STRING, 1, &dimension, &varId), NC_NOERR);
+             const char *names[3] = {"A", "B", "C"};
+             ASSERT_EQ(nc_put_var_string(file, varId, names), NC_NOERR);
+             point(file, "network", "edge_id", "names");
+         }},
+        {"network_node_x",
+         [&](int file) { point(file, "network", "edge_geometry", "network_node_x"); }},
+        {"network_edge_line",
+         [&](int file) { point(file, "network_edge_line", "geometry_type", "polygon"); }},
+        {"network_edge_line",
+         [&](int file) {
+             point(file, "network_edge_line", "node_coordinates", "network_edge_line_x");
+         }}};
+
+    for (const auto &[named, spoil] : cases)
+    {
+        std::filesystem::remove(path);
+
+        {
+            NetCDFUGRIDWriter writer(path, bentNetwork());
+            ASSERT_EQ(writer.initialize(), 0);
+            writer.finalize();
+        }
+
+        int ncid = -1;
+        ASSERT_EQ(nc_open(path.string().c_str(), NC_WRITE, &ncid), NC_NOERR);
+        spoil(ncid);
+        ASSERT_EQ(nc_close(ncid), NC_NOERR);
+
+        std::string message;
+        MeshDefinition read;
+        EXPECT_FALSE(readUGRIDMesh(path, "", read, message)) << named;
+        EXPECT_NE(message.find(named), std::string::npos) << message;
+    }
 }
 
 TEST(UGRIDReaderTest, ExplainsWhatItCannotRead)

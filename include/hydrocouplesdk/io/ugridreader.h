@@ -67,7 +67,10 @@ namespace HydroCouple::SDK::IO {
  * third \c node_coordinates entry. Connectivity may be stored (entity,
  * node) or, when \c face_dimension or \c edge_dimension says so,
  * transposed. Padding must be trailing; \c start_index must be 0 or 1; the
- * fill value defaults to -1. The mesh name becomes MeshDefinition::meshName
+ * fill value defaults to -1. Edge names come from the string variable an
+ * \c edge_id attribute names, and the course of edges that bend from the CF
+ * line geometry an \c edge_geometry attribute names. The mesh name becomes
+ * MeshDefinition::meshName
  * and the result must pass MeshDefinition::validate().
  *
  * \param[in]  path     File to read.
