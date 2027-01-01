@@ -21,7 +21,7 @@ namespace `HydroCouple::SDK::Tools`.
 | CMake option | `BUILD_TOOLS=ON` (off by default; @ref sdk_ref_cmake) |
 | Target | `HydroCoupleTools` in the build tree, `HydroCoupleSDK::HydroCoupleTools` once installed; it links `HydroCoupleSDK` publicly |
 | Headers | `hydrocouplesdk/tools/`: `sigmagrid.h`, `triangulator.h`, `quadmesher.h`, `curvilineargrid.h`, `terrainsampler.h`, `meshprogress.h` |
-| Third-party code | MeshKit (Apache-2.0), the constrained Delaunay engine the OpenSWMM GUI meshes with, fetched at a pinned release tag (`MESHKIT_GIT_TAG`, v0.2.0) unless `MESHKIT_SOURCE_DIR` or a sibling `../MeshKit` checkout is used; `MESHKIT_REQUIRE_PINNED=ON` (used by CI) always fetches the tag. It is linked privately into the shared library, so consumers never need MeshKit; MeshKit's install rules put its LICENSE and NOTICE under `share/licenses/MeshKit`. |
+| Third-party code | MeshKit (Apache-2.0), the constrained Delaunay engine the OpenSWMM GUI meshes with, fetched at a pinned release tag (`MESHKIT_GIT_TAG`, v0.3.0) unless `MESHKIT_SOURCE_DIR` or a sibling `../MeshKit` checkout is used; `MESHKIT_REQUIRE_PINNED=ON` (used by CI) always fetches the tag. It is linked privately into the shared library, so consumers never need MeshKit; MeshKit's install rules put its LICENSE and NOTICE under `share/licenses/MeshKit`. |
 
 A compiled example that uses the library names it in its `LIBRARIES` file and requires
 `BUILD_TOOLS`, as both examples of this chapter do: `docs/examples/ch18_sigma_grid/` and

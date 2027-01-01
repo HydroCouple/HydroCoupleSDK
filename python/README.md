@@ -55,7 +55,7 @@ of them.
 
 Wheels are built for Linux (manylinux_2_28, x86_64 and aarch64), macOS 11+
 (arm64 and x86_64) and Windows (x64). The package version follows the SDK's:
-`2.0.0-beta.1` is published as `2.0.0b1`, so `pip install hydrocouplesdk`
+`2.0.0-beta.2` is published as `2.0.0b2`, so `pip install hydrocouplesdk`
 skips pre-releases unless `--pre` or an explicit version is given.
 
 MIT license. The tools library includes MeshKit (Apache-2.0); its LICENSE and

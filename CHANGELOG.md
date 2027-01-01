@@ -11,8 +11,27 @@ MAJOR.MINOR must match the interface headers it is built against
 
 ## [Unreleased]
 
+## [2.0.0-beta.2] — 2027-01-01
+
+The first published release of the 2.0 SDK, built against the HydroCouple
+2.0.0-beta.1 interface release. 2.0.0-beta.1 was never published. Components
+built on an SDK from before this release must be rebuilt: `MeshDefinition`
+has new members, so its layout differs.
+
 ### Added
 
+- `IO::MeshDefinition` can name its edges (`edgeIds`) and give the course of
+  edges that bend between their nodes (`edgeLineOffsets`, `edgeLineX`,
+  `edgeLineY`, `edgeLineZ`), for pipes and river reaches.
+  `NetCDFUGRIDWriter` writes both, the course as a CF line geometry, and
+  `readUGRIDMesh()` reads them back.
+- `AbstractWorkflowComponent::providersOf()`: the managed components that
+  provide a component's inputs.
+- `NetCDFUGRIDWriter` records the moving water surface of layered runs
+  (`MESH_interface_z`), names the component of its catalog entries
+  (`setComponentId()`), and states a field's `units_metadata` when it is given
+  one.
+- CI builds and tests the SDK with GDAL.
 - `hydrocouplesdk` on PyPI: a binary wheel (`python/`, scikit-build-core) of
   the SDK's headers with the interface headers they include, the
   HydroCoupleSDK and HydroCoupleTools shared libraries and the CMake package,
@@ -26,8 +45,30 @@ MAJOR.MINOR must match the interface headers it is built against
 - `release_wheels.yml`: a `v*` tag builds the wheels, checks that the tag
   names the version CMakeLists.txt declares, publishes to PyPI through trusted
   publishing and creates the GitHub release. A pre-release suffix
-  (`v2.0.0-beta.1`) publishes a PEP 440 pre-release (`2.0.0b1`) and a GitHub
+  (`v2.0.0-beta.2`) publishes a PEP 440 pre-release (`2.0.0b2`) and a GitHub
   pre-release; a bare version publishes a full release.
+
+### Changed
+
+- A workflow's `prepare()` prepares each component after the components that
+  provide its inputs, in whatever order they were added. It went by the order
+  of adding before, so a component that read its inputs in `prepare()` got
+  zeros from a provider added after it, without a message.
+- CI and the wheels are built against the interface release `v2.0.0-beta.1`
+  instead of the interface's `dev` branch.
+- MeshKit is pinned at 0.3.0.
+- The shared library exports only the SDK's own symbols and the NetCDF and
+  HDF5 C APIs. It exported those of GDAL, PROJ and yaml-cpp too, which a
+  program with a GDAL of its own then called by mistake.
+
+### Fixed
+
+- `Spatial::Raster::open()` registers GDAL's formats on first use. A component
+  loaded as a plug-in cannot do that itself, because the library does not
+  export GDAL's symbols, so no raster could be opened from one.
+- One CSV file with several components keeps their series apart when two
+  outputs have the same id.
+- `bindingStages()` names a binding it cannot place instead of throwing.
 
 ## [2.0.0-beta.1] — 2026-11-13
 
@@ -665,7 +706,7 @@ build system, and execution layers against HydroCouple v2.0.0-alpha.1.
 - Device fast paths for `ValuePacker` and a direct GPU-aware-MPI path are
   deferred; device-resident fields exchange through staged copies today.
 
-[Unreleased]: https://github.com/cbuahin/HydroCoupleSDK/compare/v2.0.0-beta.1...HEAD
-[2.0.0-beta.1]: https://github.com/cbuahin/HydroCoupleSDK/releases/tag/v2.0.0-beta.1
+[Unreleased]: https://github.com/HydroCouple/HydroCoupleSDK/compare/v2.0.0-beta.2...HEAD
+[2.0.0-beta.2]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.2
 [2.0.0-alpha.2]: https://github.com/cbuahin/HydroCoupleSDK/releases/tag/v2.0.0-alpha.2
 [2.0.0-alpha.1]: https://github.com/cbuahin/HydroCoupleSDK/releases/tag/v2.0.0-alpha.1

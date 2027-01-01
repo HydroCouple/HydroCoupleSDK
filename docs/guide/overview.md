@@ -109,7 +109,7 @@ to follow.
 
 ## Versions
 
-This guide describes HydroCoupleSDK 2.0.0-beta.1, which implements HydroCouple interfaces 2.0.
+This guide describes HydroCoupleSDK 2.0.0-beta.2, which implements HydroCouple interfaces 2.0.
 The SDK's major and minor version always match the interfaces it is built against: configuring the
 SDK against interface headers of another major or minor version stops with an error (if CMake
 cannot determine the headers' version, it warns and skips the check). Component
