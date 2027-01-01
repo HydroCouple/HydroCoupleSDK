@@ -44,7 +44,9 @@ jobs:
         # Native runners for each architecture; one wheel each, for every
         # Python from 3.10 on (cp310-abi3). The interface headers come with
         # the hydrocouple release that python/pyproject.toml pins.
-        os: [ ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest ]
+        # macOS 26 has the compiler of the hydrocouple wheels, whose loader
+        # refuses a component from another major version.
+        os: [ ubuntu-latest, ubuntu-24.04-arm, macos-26, macos-26-intel, windows-latest ]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     steps:

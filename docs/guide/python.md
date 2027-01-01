@@ -117,6 +117,12 @@ order: ['catchment', 'channel']
 `ModelInitializer` applies a document without running it, and writes it back with `serialize()`.
 `TimeSteppedWorkflow` and `PullDrivenWorkflow` are those of @ref sdk_guide_workflow.
 
+## The compiler of a component
+
+The loader takes a component library only if a compiler of the same major version as its own made it,
+and names both when it refuses one. The released packages are made with Apple Clang 21 (Xcode 26.6) on
+macOS and GCC 14 on Linux. On Windows a release build of any Visual Studio from 2019 on fits.
+
 ## One SDK per process
 
 All components of a process share one SDK library: the one in this package, when `hydrocouplesdk` is

@@ -11,6 +11,12 @@ MAJOR.MINOR must match the interface headers it is built against
 
 ## [Unreleased]
 
+## [2.0.0-beta.3] — 2027-01-01
+
+Compositions run from Python. Built against the HydroCouple 2.0.0-beta.2
+release, whose interface and ABI are those of 2.0.0-beta.1. Components built
+with 2.0.0-beta.2 run on this release without a rebuild.
+
 ### Added
 
 - `hydrocouplesdk` runs compositions from Python: `run()` and
@@ -32,6 +38,8 @@ MAJOR.MINOR must match the interface headers it is built against
 
 - A run manifest that cannot be written because an item's dimensions do not
   match its values names the item.
+- The macOS wheels are built on macOS 26, with the compiler of the
+  `hydrocouple` wheels.
 
 ## [2.0.0-beta.2] — 2027-01-01
 
@@ -731,7 +739,8 @@ build system, and execution layers against HydroCouple v2.0.0-alpha.1.
 - Device fast paths for `ValuePacker` and a direct GPU-aware-MPI path are
   deferred; device-resident fields exchange through staged copies today.
 
-[Unreleased]: https://github.com/HydroCouple/HydroCoupleSDK/compare/v2.0.0-beta.2...HEAD
+[Unreleased]: https://github.com/HydroCouple/HydroCoupleSDK/compare/v2.0.0-beta.3...HEAD
+[2.0.0-beta.3]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.2
 [2.0.0-alpha.2]: https://github.com/cbuahin/HydroCoupleSDK/releases/tag/v2.0.0-alpha.2
 [2.0.0-alpha.1]: https://github.com/cbuahin/HydroCoupleSDK/releases/tag/v2.0.0-alpha.1
