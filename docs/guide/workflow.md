@@ -186,9 +186,11 @@ roles, components, strategy, connection errors.
 
 ### prepare()
 
-`prepare()` requires `Validated`. It sets `Preparing` and calls `prepare()` on every component in
-insertion order, whatever the component's status; a component that is `Failed` afterwards fails
-the workflow with ``component 'ID' failed to prepare``. Then `onPrepare()` runs; the time-stepped
+`prepare()` requires `Validated`. It sets `Preparing` and calls `prepare()` on every component,
+each after the components that provide its inputs, so a component may read its inputs there. Apart
+from that, insertion order holds; in a feedback loop one member has to come before a provider of its
+own. The component's status does not matter, but a component that is `Failed` afterwards fails the
+workflow with ``component 'ID' failed to prepare``. Then `onPrepare()` runs; the time-stepped
 workflow builds its schedule there. The status becomes `Prepared`.
 
 ### update()
