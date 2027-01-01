@@ -6,6 +6,8 @@
 
 #include "gdal_priv.h"
 
+#include <mutex>
+
 #include "hydrocouplespatial.h"
 
 namespace HydroCouple::SDK::Spatial {
@@ -108,6 +110,13 @@ Raster::~Raster() {
 
 bool Raster::open(const std::string &filePath, std::string &errorMessage) {
     close();
+
+    // GDAL opens nothing until its formats are registered. A component loaded
+    // as a plug-in cannot do that itself: GDAL's symbols are not exported from
+    // this library. Registering twice is harmless, so a program that already
+    // called GDALAllRegister() is unaffected.
+    static std::once_flag registered;
+    std::call_once(registered, [] { GDALAllRegister(); });
 
     auto ds = reinterpret_cast<GDALDataset *>(
         GDALOpenEx(filePath.c_str(), GDAL_OF_READONLY | GDAL_OF_RASTER | GDAL_OF_VERBOSE_ERROR,

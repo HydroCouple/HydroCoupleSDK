@@ -181,9 +181,9 @@ private:
  * The raster is opened in read-only mode by default.
  *
  * In fact open() always opens read only; the class has no way to open a
- * dataset for update or to create one. It does not register GDAL's drivers:
- * the program calls GDALAllRegister() (from gdal.h) once before the first
- * open(). The Raster owns its dataset and closes it in close() or on
+ * dataset for update or to create one. The first open() in a process
+ * registers GDAL's formats, so a component loaded as a plug-in needs no GDAL
+ * call of its own. The Raster owns its dataset and closes it in close() or on
  * destruction; it cannot be copied or moved (its Identity base is
  * non-copyable), so hold it by pointer when it must be shared. Coordinate
  * and pixel conversion is left to the caller, from getGeoTransform().
