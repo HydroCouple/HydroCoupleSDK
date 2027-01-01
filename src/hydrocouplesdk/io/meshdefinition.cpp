@@ -49,6 +49,31 @@ bool MeshDefinition::validate(std::string &message) const
                 message = "MeshDefinition: edgeNodes index out of range";
                 return false;
             }
+    if (!edgeIds.empty() && edgeIds.size() != edgeNodes.size())
+    {
+        message = "MeshDefinition: edgeIds must be empty or name every edge";
+        return false;
+    }
+    if (!edgeLineOffsets.empty())
+    {
+        if (edgeLineOffsets.size() != edgeNodes.size() + 1 ||
+            edgeLineOffsets.front() != 0 ||
+            edgeLineOffsets.back() != static_cast<int64_t>(edgeLineX.size()) ||
+            edgeLineY.size() != edgeLineX.size() ||
+            (!edgeLineZ.empty() && edgeLineZ.size() != edgeLineX.size()))
+        {
+            message = "MeshDefinition: edgeLineOffsets must cover every edge "
+                      "and all vertices of edgeLineX, edgeLineY and edgeLineZ";
+            return false;
+        }
+        for (size_t e = 0; e + 1 < edgeLineOffsets.size(); ++e)
+            if (edgeLineOffsets[e + 1] < edgeLineOffsets[e] + 2)
+            {
+                message = "MeshDefinition: an edge's course needs two "
+                          "vertices or more";
+                return false;
+            }
+    }
     message.clear();
     return true;
 }

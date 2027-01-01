@@ -8,7 +8,9 @@
 #include "hydrocouplehelpers.h"
 
 #include <algorithm>
+#include <functional>
 #include <iterator>
+#include <unordered_set>
 
 namespace HydroCouple::SDK {
 
@@ -166,7 +168,24 @@ void AbstractWorkflowComponent::prepare()
 
     setStatus(WorkflowStatus::Preparing);
 
+    // A component that reads its inputs in prepare() needs its providers
+    // prepared by then, so each goes after the components that feed it. The
+    // rest keep their insertion order; a feedback loop has no first member
+    // and starts at the one that was added first or is asked for first.
+    std::vector<HydroCouple::IModelComponent *> order;
+    std::unordered_set<const HydroCouple::IModelComponent *> visited;
+    const std::function<void(HydroCouple::IModelComponent *)> visit =
+        [&](HydroCouple::IModelComponent *component) {
+            if (!visited.insert(component).second)
+                return;
+            for (auto *provider : providersOf(*component))
+                visit(provider);
+            order.push_back(component);
+        };
     for (auto *component : m_components)
+        visit(component);
+
+    for (auto *component : order)
     {
         component->prepare();
         if (component->status() == ComponentStatus::Failed)
@@ -458,6 +477,45 @@ std::vector<ConnectionFinding> AbstractWorkflowComponent::validateConnections()
 
 void AbstractWorkflowComponent::validateComposition(std::vector<std::string> &)
 {
+}
+
+std::vector<HydroCouple::IModelComponent *>
+AbstractWorkflowComponent::providersOf(
+    const HydroCouple::IModelComponent &component) const
+{
+    std::vector<HydroCouple::IModelComponent *> found;
+    for (auto *input : component.inputs())
+    {
+        std::vector<HydroCouple::IOutput *> providers;
+        if (auto *multi = dynamic_cast<HydroCouple::IMultiInput *>(input))
+            providers = multi->providers();
+        else if (HydroCouple::IOutput *provider = input->provider())
+            providers.push_back(provider);
+
+        for (auto *provider : providers)
+        {
+            // An adapted connection's provider is the chain TAIL. The link
+            // belongs to the chain's ROOT output, so walk adaptee() back to
+            // it. SDK-based adapted outputs also propagate their adaptee's
+            // modelComponent(), but the interface does not require that of
+            // third-party adapters — without this walk, such a chain's link
+            // silently vanishes and consumers run before their providers.
+            while (auto *adapted =
+                       dynamic_cast<HydroCouple::IAdaptedOutput *>(provider))
+                provider = adapted->adaptee();
+
+            if (!provider)
+                continue;
+
+            HydroCouple::IModelComponent *source = provider->modelComponent();
+            if (source != &component &&
+                std::find(m_components.begin(), m_components.end(), source) !=
+                    m_components.end() &&
+                std::find(found.begin(), found.end(), source) == found.end())
+                found.push_back(source);
+        }
+    }
+    return found;
 }
 
 bool AbstractWorkflowComponent::onPrepare(std::string &)

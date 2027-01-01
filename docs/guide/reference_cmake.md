@@ -10,7 +10,7 @@ build, taken from the top-level `CMakeLists.txt`, `cmake/FetchMeshKit.cmake` and
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `USE_GDAL` | OFF | Find GDAL (required) and build raster data items and GDAL-based input; GDAL becomes a public dependency |
+| `USE_GDAL` | OFF | Find GDAL (required) and build raster data items and GDAL-based input |
 | `USE_NETCDF` | OFF | Find netCDF (config package `netCDF::netcdf`, else a header and library search) and build the NetCDF UGRID writer and reader and mesh packages |
 | `USE_HDF5` | OFF | Find HDF5 and its high-level library (config package, else CMake's FindHDF5 with the C and HL components; zlib is chained for static archives) and build the HDF5 UGRID writer and reader |
 | `USE_GEOPACKAGE` | OFF | Find SQLite (`unofficial::sqlite3::sqlite3`, else FindSQLite3) and build the GeoPackage writer |
@@ -37,7 +37,7 @@ Each optional dependency has a matching feature in `vcpkg.json`: `gdal`, `netcdf
 | `NLOHMANN_JSON_INCLUDE_DIR` | empty | Directory containing `nlohmann/json.hpp`, used when no nlohmann_json package is found, instead of downloading the header |
 | `MESHKIT_SOURCE_DIR` | empty | A local MeshKit checkout to build `HydroCoupleTools` against |
 | `MESHKIT_GIT_REPOSITORY` | `https://github.com/HydroCouple/Meshkit.git` | Where MeshKit is fetched from |
-| `MESHKIT_GIT_TAG` | `v0.2.0` | The MeshKit release tag (or branch or commit) to fetch |
+| `MESHKIT_GIT_TAG` | `v0.3.0` | The MeshKit release tag (or branch or commit) to fetch |
 | `HYDROCOUPLESDK_TORCH_ROOT` | empty | A LibTorch directory holding `include/` and `lib/`, linked directly when its `TorchConfig.cmake` cannot be loaded (for example a CUDA wheel on a machine without the CUDA toolkit) |
 | `Torch_DIR` | found from Python | The directory of `TorchConfig.cmake`; when unset, the configure step asks the Python interpreter for `torch.utils.cmake_prefix_path` |
 
@@ -104,8 +104,8 @@ output for review.
 | `HYDROCOUPLESDK_WITH_NLOHMANN_PACKAGE` | Whether the SDK was built against an nlohmann_json package (then the package finds it for you) |
 
 The package resolves the dependencies its targets need: `HydroCouple` (when built against that
-package), `nlohmann_json` (when built against a package), `MPI` and `GDAL` (when enabled). It does
-not look for HDF5, NetCDF, SQLite, yaml-cpp, Kokkos or OpenMP, which are private to the shared
+package), `nlohmann_json` (when built against a package) and `MPI` (when enabled). It does not
+look for GDAL, HDF5, NetCDF, SQLite, yaml-cpp, Kokkos or OpenMP, which are private to the shared
 library.
 
 ## Compile definitions
@@ -133,7 +133,7 @@ headers. It defines:
 | --- | --- |
 | `HYDROCOUPLESDK_NAME` | `"HydroCoupleSDK"` |
 | `HYDROCOUPLESDK_VERSION_MAJOR`, `_MINOR`, `_PATCH` | 2, 0, 0 |
-| `HYDROCOUPLESDK_VERSION` | `"2.0.0-beta.1"` |
+| `HYDROCOUPLESDK_VERSION` | `"2.0.0-beta.2"` |
 | `HYDROCOUPLESDK_BUILD_ID` | A fixed UUID for the SDK |
 | `HYDROCOUPLESDK_BUILD_COMMIT`, `HYDROCOUPLESDK_BUILD_BRANCH` | The git commit and branch at configure time (`unknown` outside a git checkout) |
 | `HYDROCOUPLESDK_BUILD_DATE` | The configure time, UTC |
@@ -151,5 +151,5 @@ headers. It defines:
 ## Packaging
 
 `cpack` builds a ZIP and a NuGet package on Windows and a gzipped tarball and a NuGet package
-elsewhere, for `HydroCoupleSDK` version 2.0.0-beta.1. The NuGet package id is `HydroCoupleSDK` and
+elsewhere, for `HydroCoupleSDK` version 2.0.0-beta.2. The NuGet package id is `HydroCoupleSDK` and
 its name is `HydroCoupleSDK.<architecture>.<system>`, for example `HydroCoupleSDK.arm64.darwin`.

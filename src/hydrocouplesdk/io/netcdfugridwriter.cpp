@@ -334,6 +334,13 @@ int NetCDFUGRIDWriter::initialize()
                     impl.error, 53);
         HC_NC_CHECK(nc_def_dim(impl.ncid, "Two", 2, &twoDim), impl.error, 53);
     }
+    const bool curved = !mesh.edgeLineOffsets.empty();
+    const std::string lineName = mesh.meshName + "_edge_line";
+    int lineDim = -1;
+    if (curved)
+        HC_NC_CHECK(nc_def_dim(impl.ncid, (lineName + "_nNodes").c_str(),
+                               mesh.edgeLineX.size(), &lineDim),
+                    impl.error, 53);
 
     const auto putVarText = [&](int varId, const char *attribute,
                                 const std::string &value) {
@@ -382,6 +389,13 @@ int NetCDFUGRIDWriter::initialize()
     if (mesh.edgeCount() > 0)
         HC_NC_CHECK(putVarText(topologyVar, "edge_node_connectivity",
                                mesh.meshName + "_edge_nodes"),
+                    impl.error, 54);
+    if (!mesh.edgeIds.empty())
+        HC_NC_CHECK(putVarText(topologyVar, "edge_id",
+                               mesh.meshName + "_edge_id"),
+                    impl.error, 54);
+    if (curved)
+        HC_NC_CHECK(putVarText(topologyVar, "edge_geometry", lineName),
                     impl.error, 54);
 
     // Node coordinates.
@@ -460,6 +474,67 @@ int NetCDFUGRIDWriter::initialize()
         HC_NC_CHECK(putVarText(edgeNodesVar, "long_name",
                                "Maps each edge to its two nodes"),
                     impl.error, 56);
+    }
+    int edgeIdVar = -1;
+    if (!mesh.edgeIds.empty())
+    {
+        HC_NC_CHECK(nc_def_var(impl.ncid,
+                               (mesh.meshName + "_edge_id").c_str(),
+                               NC_STRING, 1, &impl.edgeDim, &edgeIdVar),
+                    impl.error, 56);
+        HC_NC_CHECK(putVarText(edgeIdVar, "long_name", "Name of each edge"),
+                    impl.error, 56);
+    }
+
+    // UGRID draws an edge straight between its nodes. The course of one that
+    // bends is a CF geometry (CF 7.5): a container that names how many
+    // vertices each line has and where they are.
+    int lineCountVar = -1, lineVars[3] = {-1, -1, -1};
+    if (curved)
+    {
+        const bool raised = !mesh.edgeLineZ.empty();
+        int containerVar = -1;
+        HC_NC_CHECK(nc_def_var(impl.ncid, lineName.c_str(), NC_INT, 0,
+                               nullptr, &containerVar),
+                    impl.error, 56);
+        HC_NC_CHECK(putVarText(containerVar, "geometry_type", "line"),
+                    impl.error, 56);
+        HC_NC_CHECK(putVarText(containerVar, "node_count",
+                               lineName + "_node_count"),
+                    impl.error, 56);
+        HC_NC_CHECK(putVarText(containerVar, "node_coordinates",
+                               lineName + "_x " + lineName + "_y" +
+                                   (raised ? " " + lineName + "_z" : "")),
+                    impl.error, 56);
+        HC_NC_CHECK(nc_def_var(impl.ncid, (lineName + "_node_count").c_str(),
+                               NC_INT, 1, &impl.edgeDim, &lineCountVar),
+                    impl.error, 56);
+        HC_NC_CHECK(putVarText(lineCountVar, "long_name",
+                               "Vertices of each edge's course"),
+                    impl.error, 56);
+        for (int axis = 0; axis < (raised ? 3 : 2); ++axis)
+        {
+            HC_NC_CHECK(nc_def_var(impl.ncid,
+                                   (lineName + "_" + "xyz"[axis]).c_str(),
+                                   NC_DOUBLE, 1, &lineDim, &lineVars[axis]),
+                        impl.error, 56);
+            HC_NC_CHECK(putVarText(lineVars[axis], "axis",
+                                   std::string(1, "XYZ"[axis])),
+                        impl.error, 56);
+            HC_NC_CHECK(putVarText(lineVars[axis], "standard_name",
+                                   axis == 0   ? "projection_x_coordinate"
+                                   : axis == 1 ? "projection_y_coordinate"
+                                               : "altitude"),
+                        impl.error, 56);
+            const std::string &units =
+                axis < 2 ? impl.horizontalUnits : impl.verticalUnits;
+            if (!units.empty())
+                HC_NC_CHECK(putVarText(lineVars[axis], "units", units),
+                            impl.error, 56);
+        }
+        if (raised)
+            HC_NC_CHECK(putVarText(lineVars[2], "positive", "up"),
+                        impl.error, 56);
     }
 
     // ── CF vertical coordinate ────────────────────────────────────────
@@ -637,6 +712,9 @@ int NetCDFUGRIDWriter::initialize()
         HC_NC_CHECK(putVarText(field.varId, "location",
                                Impl::locationName(field.location)),
                     impl.error, 58);
+        if (curved && field.location == MeshLocation::Edge)
+            HC_NC_CHECK(putVarText(field.varId, "geometry", lineName),
+                        impl.error, 58);
         if (!field.units.empty())
             HC_NC_CHECK(putVarText(field.varId, "units", field.units),
                         impl.error, 58);
@@ -735,6 +813,33 @@ int NetCDFUGRIDWriter::initialize()
         HC_NC_CHECK(nc_put_var_longlong(impl.ncid, edgeNodesVar,
                                         edges.data()),
                     impl.error, 59);
+    }
+    if (edgeIdVar >= 0)
+    {
+        std::vector<const char *> names;
+        names.reserve(mesh.edgeIds.size());
+        for (const std::string &name : mesh.edgeIds)
+            names.push_back(name.c_str());
+        HC_NC_CHECK(nc_put_var_string(impl.ncid, edgeIdVar, names.data()),
+                    impl.error, 59);
+    }
+    if (curved)
+    {
+        std::vector<long long> counts;
+        counts.reserve(mesh.edgeNodes.size());
+        for (size_t e = 0; e + 1 < mesh.edgeLineOffsets.size(); ++e)
+            counts.push_back(mesh.edgeLineOffsets[e + 1] -
+                             mesh.edgeLineOffsets[e]);
+        HC_NC_CHECK(nc_put_var_longlong(impl.ncid, lineCountVar,
+                                        counts.data()),
+                    impl.error, 59);
+        const std::vector<double> *const vertices[3] = {
+            &mesh.edgeLineX, &mesh.edgeLineY, &mesh.edgeLineZ};
+        for (int axis = 0; axis < 3; ++axis)
+            if (lineVars[axis] >= 0)
+                HC_NC_CHECK(nc_put_var_double(impl.ncid, lineVars[axis],
+                                              vertices[axis]->data()),
+                            impl.error, 59);
     }
 
     impl.error.clear();

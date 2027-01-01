@@ -190,8 +190,12 @@ public:
      *        (where strategies build execution schedules).
      * \details Legal from Validated only; otherwise the workflow fails
      *          ("prepare() requires the Validated state (current: ...)").
-     *          Components are prepared in insertion order, whatever their
-     *          status; one that is Failed afterwards fails the workflow
+     *          A component is prepared after the components that provide
+     *          its inputs, so it may read them in its own prepare(); apart
+     *          from that, insertion order holds. In a feedback loop one
+     *          member has to come before a provider of its own. The status
+     *          of a component does not matter, but one that is Failed
+     *          afterwards fails the workflow
      *          ("component 'id' failed to prepare"). onPrepare() returning
      *          \c false fails it with its message. Otherwise Prepared.
      */
@@ -388,6 +392,19 @@ protected:
      *                          new problem.
      */
     virtual void validateComposition(std::vector<std::string> &problems);
+
+    /*!
+     * \brief The managed components that provide inputs of a component.
+     * \details Follows the connected inputs; a provider that is an adapted
+     *          output is walked back through adaptee() to its root output.
+     *          Each component is named once, in the order of the inputs.
+     *          Providers whose component is not managed, and the component
+     *          itself, are left out.
+     * \param[in] component  The consumer.
+     * \return The providing components; not owned.
+     */
+    [[nodiscard]] std::vector<HydroCouple::IModelComponent *>
+    providersOf(const HydroCouple::IModelComponent &component) const;
 
     /*!
      * \brief Called at the end of prepare() — schedule building lives here;

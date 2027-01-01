@@ -27,7 +27,7 @@ if(NOT DEFINED CACHE{VCPKG_MANIFEST_DIR})
         "Directory holding the SDK's vcpkg.json")
 endif()
 if(NOT DEFINED CACHE{VCPKG_MANIFEST_FEATURES})
-    set(VCPKG_MANIFEST_FEATURES "hdf5;netcdf;geopackage;tools" CACHE STRING
+    set(VCPKG_MANIFEST_FEATURES "hdf5;netcdf;geopackage;gdal;tools" CACHE STRING
         "vcpkg features the wheel is built with")
 endif()
 # Static third-party archives everywhere: they are absorbed into the SDK's
@@ -54,9 +54,9 @@ set(BUILD_TOOLS     ON  CACHE BOOL "Build HydroCouple Tools library")
 set(USE_NETCDF      ON  CACHE BOOL "Build with NetCDF support")
 set(USE_HDF5        ON  CACHE BOOL "Build with HDF5 support")
 set(USE_GEOPACKAGE  ON  CACHE BOOL "Build with GeoPackage (SQLite) output")
-# GDAL, MPI and Kokkos would become find_dependency() calls in the installed
-# package, and LibTorch is build-tree only, so none of them ships here.
-set(USE_GDAL        OFF CACHE BOOL "Build with GDAL support (raster IO)")
+set(USE_GDAL        ON  CACHE BOOL "Build with GDAL support (raster IO)")
+# MPI would become a find_dependency() call in the installed package, Kokkos
+# depends on the machine, and LibTorch is build-tree only, so none ships here.
 set(USE_MPI         OFF CACHE BOOL "Build with MPI support")
 set(USE_KOKKOS      OFF CACHE BOOL "Build the Kokkos device backend")
 set(USE_OPENMP      OFF CACHE BOOL "Build with OpenMP support")
@@ -142,5 +142,18 @@ if(DEFINED SKBUILD_METADATA_DIR)
     if(_meshkit_source AND EXISTS "${_meshkit_source}/LICENSE")
         install(FILES "${_meshkit_source}/LICENSE" "${_meshkit_source}/NOTICE"
                 DESTINATION "${SKBUILD_METADATA_DIR}/licenses/MeshKit")
+    endif()
+    # The libraries vcpkg built are inside the SDK's own, and most of their
+    # licenses ask that the notice goes with the binary.
+    if(VCPKG_INSTALLED_DIR)
+        file(GLOB _notices "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/*/copyright")
+        foreach(_notice IN LISTS _notices)
+            get_filename_component(_port "${_notice}" DIRECTORY)
+            get_filename_component(_port "${_port}" NAME)
+            if(NOT _port MATCHES "^vcpkg-")
+                install(FILES "${_notice}"
+                        DESTINATION "${SKBUILD_METADATA_DIR}/licenses/${_port}" RENAME LICENSE)
+            endif()
+        endforeach()
     endif()
 endif()

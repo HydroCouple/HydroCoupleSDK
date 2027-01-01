@@ -8,17 +8,16 @@
 # and x86_64 gets the same tools for parity.
 set -euo pipefail
 
-if command -v dnf >/dev/null 2>&1; then
-    dnf install -y zip unzip tar git curl
-else
-    yum install -y zip unzip tar git curl
-fi
+# Perl's modules build OpenSSL and nasm builds libjpeg-turbo, two libraries
+# that GDAL needs. nasm is in the PowerTools repository.
+dnf install -y --enablerepo=powertools zip unzip tar git curl nasm pkgconf-pkg-config \
+    perl-interpreter perl-IPC-Cmd perl-Time-Piece perl-Digest-SHA
 
-# CMake < 4: some ports at this baseline still declare cmake_minimum_required
-# below 3.5, which CMake 4 refuses (CMAKE_POLICY_VERSION_MINIMUM is the
-# fallback for any CMake 4 still invoked).
+# vcpkg's scripts at this baseline need CMake 4.3 or newer. Some of its ports
+# still declare a cmake_minimum_required below 3.5, which CMake 4 takes only
+# with CMAKE_POLICY_VERSION_MINIMUM (pyproject environment).
 python=/opt/python/cp312-cp312/bin/python
-"$python" -m pip install --quiet "cmake>=3.24,<4" ninja
+"$python" -m pip install --quiet "cmake>=4.3,<5" ninja
 ln -sf "$(dirname "$python")/cmake" /usr/local/bin/cmake
 ln -sf "$(dirname "$python")/ninja" /usr/local/bin/ninja
 

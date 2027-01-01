@@ -51,38 +51,8 @@ bool TimeSteppedWorkflow::onPrepare(std::string &message)
     // exchange link between managed components.
     std::vector<std::vector<size_t>> successors(count);
     for (size_t consumer = 0; consumer < count; ++consumer)
-    {
-        for (auto *input : components[consumer]->inputs())
-        {
-            std::vector<HydroCouple::IOutput *> providers;
-            if (auto *multi = dynamic_cast<HydroCouple::IMultiInput *>(input))
-                providers = multi->providers();
-            else if (HydroCouple::IOutput *provider = input->provider())
-                providers.push_back(provider);
-
-            for (auto *provider : providers)
-            {
-                // An adapted connection's provider is the chain TAIL. The
-                // schedule edge belongs to the chain's ROOT output, so walk
-                // adaptee() back to it. SDK-based adapted outputs also
-                // propagate their adaptee's modelComponent(), but the
-                // interface does not require that of third-party adapters —
-                // without this walk, such a chain's edge silently vanishes
-                // and consumers run before their providers.
-                while (auto *adapted =
-                           dynamic_cast<HydroCouple::IAdaptedOutput *>(
-                               provider))
-                    provider = adapted->adaptee();
-
-                if (!provider)
-                    continue;
-
-                auto found = indexOf.find(provider->modelComponent());
-                if (found != indexOf.end() && found->second != consumer)
-                    successors[found->second].push_back(consumer);
-            }
-        }
-    }
+        for (auto *provider : providersOf(*components[consumer]))
+            successors[indexOf.at(provider)].push_back(consumer);
 
     // Tarjan's strongly-connected-components algorithm (iterative form is
     // unnecessary at composition scale; recursion depth = component count).

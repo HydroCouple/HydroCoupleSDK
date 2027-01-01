@@ -54,6 +54,8 @@ public:
     void prepare() override
     {
         setStatus(CStatus::Preparing);
+        if (prepareLog)
+            prepareLog->push_back(id());
         setStatus(CStatus::Updated, "prepared");
     }
 
@@ -78,6 +80,7 @@ public:
     Input1DDouble  *in  = nullptr;
     Output1DDouble *out = nullptr;
     int             updateCount = 0;
+    std::vector<std::string> *prepareLog = nullptr; //!< Gets the id at each prepare().
 
 protected:
     void createArguments() override {}
@@ -415,6 +418,46 @@ TEST_F(TimeSteppedWorkflowTest, ScheduleOrdersProvidersFirst)
     workflow->update();
     EXPECT_EQ(log, (std::vector<std::string>{"a", "b", "c"}));
     EXPECT_DOUBLE_EQ((*c->out)[0], 3.0);
+}
+
+// A component may read its inputs in prepare(), so what feeds it has to be
+// prepared by then, whatever order the components were added in.
+TEST_F(TimeSteppedWorkflowTest, PreparesProvidersBeforeTheComponentsTheyFeed)
+{
+    std::vector<std::string> prepared;
+    for (auto *component : {a.get(), b.get(), c.get()})
+        component->prepareLog = &prepared;
+
+    // a → b → c, added as c, b, a.
+    link(*a, *b);
+    link(*b, *c);
+    validateAndPrepare();
+    EXPECT_EQ(prepared, (std::vector<std::string>{"a", "b", "c"}));
+}
+
+TEST_F(TimeSteppedWorkflowTest, PreparesUnconnectedComponentsInInsertionOrder)
+{
+    std::vector<std::string> prepared;
+    for (auto *component : {a.get(), b.get(), c.get()})
+        component->prepareLog = &prepared;
+
+    // Only a → c: a moves ahead of c, b stays where it was added.
+    link(*a, *c);
+    validateAndPrepare();
+    EXPECT_EQ(prepared, (std::vector<std::string>{"a", "c", "b"}));
+}
+
+TEST_F(TimeSteppedWorkflowTest, PreparesEachMemberOfAFeedbackLoopOnce)
+{
+    std::vector<std::string> prepared;
+    for (auto *component : {a.get(), b.get(), c.get()})
+        component->prepareLog = &prepared;
+
+    // b ⇄ c, added as c, b, a: c is asked for first, and b feeds it.
+    link(*b, *c);
+    link(*c, *b);
+    validateAndPrepare();
+    EXPECT_EQ(prepared, (std::vector<std::string>{"b", "c", "a"}));
 }
 
 TEST_F(TimeSteppedWorkflowTest, FeedbackLoopCollapsesIntoOneGroup)
