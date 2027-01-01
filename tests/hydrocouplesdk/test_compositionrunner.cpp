@@ -225,7 +225,7 @@ TEST(CompositionRunnerTest, RunsADocumentToItsEndAndRecordsIt)
         // given the document's directory.
         EXPECT_EQ(up.id(), "up");
         EXPECT_EQ(down.id(), "down");
-        EXPECT_EQ(up.referenceDirectory(), dir.string());
+        EXPECT_EQ(std::filesystem::path(up.referenceDirectory()), dir);
 
         EXPECT_EQ(runner.run(), RunStatus::Completed);
         EXPECT_TRUE(runner.errors().empty());
