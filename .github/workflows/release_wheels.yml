@@ -37,8 +37,9 @@ concurrency:
 
 env:
   # HydroCouple interface headers the SDK is built against (and ships).
+  # A release tag, so that a wheel can be built again from the same headers.
   # MAJOR.MINOR must match the SDK; the configure step checks it.
-  HYDROCOUPLE_REF: dev
+  HYDROCOUPLE_REF: v2.0.0-beta.1
 
 jobs:
   wheels:

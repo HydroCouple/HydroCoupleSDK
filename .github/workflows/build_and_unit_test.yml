@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # The release of the interface headers that this SDK is built against.
+  HYDROCOUPLE_REF: v2.0.0-beta.1
+
 jobs:
   # Cross-platform matrix with the IO feature set: the release configuration
   # every packaged build must satisfy.
@@ -30,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: HydroCouple/HydroCouple
-          ref: dev
+          ref: ${{ env.HYDROCOUPLE_REF }}
           path: HydroCouple
 
       # Ninja needs cl.exe/link.exe on PATH; the Visual Studio generator used
@@ -157,6 +161,52 @@ jobs:
           path: tests/artifacts/
           if-no-files-found: ignore
 
+  # Raster sources: the matrix above builds without GDAL, which takes long to
+  # compile. This job uses the one Ubuntu ships.
+  raster:
+    name: ubuntu-latest (GDAL)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout SDK
+        uses: actions/checkout@v4
+
+      - name: Checkout HydroCouple interface headers
+        uses: actions/checkout@v4
+        with:
+          repository: HydroCouple/HydroCouple
+          ref: ${{ env.HYDROCOUPLE_REF }}
+          path: HydroCouple
+
+      - name: Install GDAL and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgdal-dev ninja-build
+
+      - name: Setup vcpkg (manifest mode)
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: 9e593bb18ea69cc5095e012465dcd675a822ed0d
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          "-DVCPKG_MANIFEST_FEATURES=tests"
+          -DHYDROCOUPLE_INCLUDE_DIR=${{ github.workspace }}/HydroCouple/include
+          -DUSE_GDAL=ON -DBUILD_TESTS=ON -DBUILD_EXAMPLES=OFF
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      # Nothing may register GDAL's formats before the raster test opens its
+      # file, so that test also runs in a process of its own.
+      - name: Test
+        run: |
+          ctest --test-dir build --output-on-failure
+          ctest --test-dir build --output-on-failure --no-tests=error -R Raster
+
   # Distributed backend: the protocol suite runs over InProcTransport in the
   # matrix above; this job additionally exercises MpiTransport under mpirun.
   mpi:
@@ -179,7 +229,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: HydroCouple/HydroCouple
-          ref: dev
+          ref: ${{ env.HYDROCOUPLE_REF }}
           path: HydroCouple
 
       - name: Install OpenMPI and Ninja (Linux)
