@@ -7,15 +7,13 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import hydrocouplesdk
+from conftest import build
 
 CONSUMER = Path(__file__).resolve().parent / "consumer"
 
@@ -76,15 +74,10 @@ def test_command_line():
     assert out == hydrocouplesdk.get_cmake_dir()
 
 
-def _cmake() -> str | None:
-    found = shutil.which("cmake")
-    if found:
-        return found
-    try:
-        import cmake  # the PyPI cmake package
-    except ImportError:
-        return None
-    return str(Path(cmake.CMAKE_BIN_DIR) / "cmake")
+def test_asking_for_a_path_does_not_load_the_library():
+    subprocess.run([sys.executable, "-c", "import sys, hydrocouplesdk as sdk; sdk.get_prefix(); "
+                    "assert not {'hydrocouplesdk._core', 'hydrocouple', 'numpy'} & set(sys.modules); "
+                    "sdk.run; assert 'hydrocouplesdk._core' in sys.modules"], check=True)
 
 
 def _geotiff(epsg: int) -> bytes:
@@ -105,29 +98,14 @@ def _geotiff(epsg: int) -> bytes:
     return (b"II*\0" + struct.pack("<IH", 8, len(tags)) + entries + struct.pack("<I", 0) + extra)
 
 
-@pytest.mark.skipif(_cmake() is None, reason="CMake is not installed")
-def test_consumer_builds_and_runs(tmp_path):
-    cmake = _cmake()
-    build = tmp_path / "build"
-    configure = [cmake, "-S", str(CONSUMER), "-B", str(build),
-                 f"-DCMAKE_PREFIX_PATH={hydrocouplesdk.get_prefix()}",
-                 "-DCMAKE_BUILD_TYPE=Release"]
-    if sys.platform != "win32" and shutil.which("ninja"):
-        configure += ["-G", "Ninja"]
-    if sys.platform == "darwin":
-        configure.append(f"-DCMAKE_OSX_DEPLOYMENT_TARGET={os.environ.get('MACOSX_DEPLOYMENT_TARGET', '11.0')}")
-    result = subprocess.run(configure, capture_output=True, text=True)
-    if result.returncode and "No CMAKE_CXX_COMPILER could be found" in result.stdout + result.stderr:
-        pytest.skip("no C++ compiler")
-    assert result.returncode == 0, result.stdout + result.stderr
-    subprocess.run([cmake, "--build", str(build), "--config", "Release"], check=True)
-
-    exe = next(p for p in build.rglob("consumer*")
+def test_consumer_builds_and_runs(output):
+    folder = build(CONSUMER, output / "build")
+    exe = next(p for p in folder.rglob("consumer*")
                if p.is_file() and p.suffix in ("", ".exe") and os.access(p, os.X_OK))
     env = dict(os.environ)
     if sys.platform == "win32":
         env["PATH"] = hydrocouplesdk.get_library_dir() + os.pathsep + env.get("PATH", "")
-    raster = tmp_path / "utm12.tif"
+    raster = output / "utm12.tif"
     raster.write_bytes(_geotiff(26912))
     out = subprocess.run([str(exe), str(raster)], check=True, capture_output=True, text=True,
                          env=env).stdout

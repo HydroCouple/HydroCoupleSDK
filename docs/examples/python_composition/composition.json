@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.1",
+  "components": [
+    {
+      "id": "catchment",
+      "info": { "component_info_id": "example.catchment" },
+      "arguments": { "coefficients": { "values": [0.35, 0.20, 0.55] } }
+    },
+    {
+      "id": "channel",
+      "info": { "component_info_id": "example.channel" },
+      "arguments": { "routing_weight": { "values": [0.25, 0.25, 0.25] } }
+    }
+  ],
+  "connections": [
+    {
+      "from": { "component": "catchment", "output": "runoff" },
+      "to": { "component": "channel", "input": "lateral_inflow" }
+    }
+  ],
+  "writers": [ { "type": "csv", "path": "results.csv" } ]
+}

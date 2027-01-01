@@ -286,10 +286,12 @@ plans/
 include/hydrocouplesdk/version.h
 
 # Python wheel builds (python/): scikit-build-core builds under python/build/
-# (ignored above); cibuildwheel writes wheelhouse/, and the release workflow
-# checks the interface headers out into HydroCouple/ and keeps the vcpkg
-# binary cache in .vcpkg-cache/.
+# (ignored above); cibuildwheel writes wheelhouse/, the tests write to
+# python/tests/output/, and the release workflow keeps the vcpkg binary cache
+# in .vcpkg-cache/. CI checks the interface headers out into HydroCouple/.
 __pycache__/
 wheelhouse/
 .vcpkg-cache/
 /HydroCouple/
+/python/tests/output/
+/verification/python/composition/output/

@@ -11,6 +11,28 @@ MAJOR.MINOR must match the interface headers it is built against
 
 ## [Unreleased]
 
+### Added
+
+- `hydrocouplesdk` runs compositions from Python: `run()` and
+  `CompositionRunner` take a document and the folders with component
+  libraries, and `python -m hydrocouplesdk run` does so from a terminal. The
+  time loop stays in C++. Components written in Python take part, the SDK's
+  workflows and `ModelInitializer` are there too, and errors carry the
+  components' own messages. The compiled module uses Python's stable
+  interface, so there is still one wheel per platform, now for Python 3.10 and
+  newer, and it needs the `hydrocouple` package.
+- `CompositionRunner`: applies a composition document, builds the workflow and
+  the writers it names, runs it and records it, step by step or to the end.
+- `IO::ModelInitializer::adopt()` gives an instance from a component library
+  the document's id and directory, and `disconnect()` undoes the connections.
+- `IO::CSVWriter::separateComponents()` names an item id that several
+  components publish, for components that are never in the same snapshot.
+
+### Changed
+
+- A run manifest that cannot be written because an item's dimensions do not
+  match its values names the item.
+
 ## [2.0.0-beta.2] — 2027-01-01
 
 The first published release of the 2.0 SDK, built against the HydroCouple

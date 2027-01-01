@@ -6,20 +6,17 @@
 # Adds the SDK one directory up and installs it into the wheel's package
 # directory: headers (with the HydroCouple interface headers they include),
 # the HydroCoupleSDK and HydroCoupleTools shared libraries, the CMake package
-# and the composition schemas. scikit-build-core sets the install prefix to
+# and the composition schemas. Then builds the Python module (_core.pyx) on top
+# of the library. scikit-build-core sets the install prefix to
 # site-packages/hydrocouplesdk (wheel.install-dir in pyproject.toml).
 #
 # Environment and cache variables honoured:
 #   VCPKG_ROOT                vcpkg checkout; its toolchain is loaded in
 #                             manifest mode against ../vcpkg.json
-#   HYDROCOUPLE_INCLUDE_DIR   HydroCouple interface headers; otherwise
-#                             ../HydroCouple/include (a checkout inside this
-#                             repository, as CI makes) or ../../HydroCouple/include
-#                             (sibling checkouts)
 #   CMAKE_ARGS                extra -D flags, e.g. -DUSE_HDF5=OFF for a local
 #                             build without HDF5
 
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.26)
 
 # ── vcpkg (must precede project(), which loads the toolchain) ─────────────
 if(NOT DEFINED CACHE{VCPKG_MANIFEST_DIR})
@@ -77,28 +74,19 @@ set(CMAKE_INSTALL_DATADIR share CACHE PATH "Read-only data (share)")
 # self-contained.
 set(CMAKE_DISABLE_FIND_PACKAGE_nlohmann_json ON)
 
-# ── HydroCouple interface headers ─────────────────────────────────────────
-if(NOT HYDROCOUPLE_INCLUDE_DIR AND DEFINED ENV{HYDROCOUPLE_INCLUDE_DIR})
-    set(HYDROCOUPLE_INCLUDE_DIR "$ENV{HYDROCOUPLE_INCLUDE_DIR}")
-endif()
-if(NOT HYDROCOUPLE_INCLUDE_DIR)
-    foreach(_hc_candidate
-            "${CMAKE_CURRENT_SOURCE_DIR}/../HydroCouple/include"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../../HydroCouple/include")
-        if(NOT HYDROCOUPLE_INCLUDE_DIR AND EXISTS "${_hc_candidate}/hydrocouple.h")
-            get_filename_component(HYDROCOUPLE_INCLUDE_DIR "${_hc_candidate}" ABSOLUTE)
-        endif()
-    endforeach()
-endif()
-if(NOT HYDROCOUPLE_INCLUDE_DIR OR NOT EXISTS "${HYDROCOUPLE_INCLUDE_DIR}/hydrocouple.h")
-    message(FATAL_ERROR
-        "hydrocouplesdk: the HydroCouple interface headers were not found.\n"
-        "Check out https://github.com/HydroCouple/HydroCouple beside or inside this "
-        "repository, or set HYDROCOUPLE_INCLUDE_DIR to its include/ directory.")
-endif()
-set(HYDROCOUPLE_INCLUDE_DIR "${HYDROCOUPLE_INCLUDE_DIR}" CACHE PATH
-    "Directory containing the HydroCouple interface headers")
-message(STATUS "hydrocouplesdk: HydroCouple interface headers at ${HYDROCOUPLE_INCLUDE_DIR}")
+# ── Python ────────────────────────────────────────────────────────────────
+# The module uses only Python's stable interface, so that one wheel serves
+# every version from 3.10 on (wheel.py-api in pyproject.toml).
+find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.SABIModule)
+execute_process(
+    COMMAND "${Python_EXECUTABLE}" -c
+            "import hydrocouple; print(hydrocouple.get_include(), end='')"
+    OUTPUT_VARIABLE _hydrocouple_package_include
+    COMMAND_ERROR_IS_FATAL ANY)
+file(TO_CMAKE_PATH "${_hydrocouple_package_include}" _hydrocouple_package_include)
+# The SDK is built against the same interface headers, and ships them.
+set(HYDROCOUPLE_INCLUDE_DIR "${_hydrocouple_package_include}" CACHE PATH
+    "Directory containing the HydroCouple interface headers" FORCE)
 
 # ── The SDK ───────────────────────────────────────────────────────────────
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/.." "${CMAKE_CURRENT_BINARY_DIR}/sdk")
@@ -117,6 +105,30 @@ foreach(_sdk_target HydroCoupleSDK HydroCoupleTools)
         endif()
     endif()
 endforeach()
+
+# ── The Python module ─────────────────────────────────────────────────────
+set(_core_pyx "${CMAKE_CURRENT_SOURCE_DIR}/hydrocouplesdk/_core.pyx")
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/_core.cpp"
+    COMMAND "${Python_EXECUTABLE}" -m cython -3 --cplus
+            --output-file "${CMAKE_CURRENT_BINARY_DIR}/_core.cpp" "${_core_pyx}"
+    DEPENDS "${_core_pyx}"
+    COMMENT "Cythonizing _core.pyx"
+    VERBATIM)
+Python_add_library(hydrocouplesdk_core MODULE USE_SABI 3.10 WITH_SOABI
+    "${CMAKE_CURRENT_BINARY_DIR}/_core.cpp")
+target_compile_features(hydrocouplesdk_core PRIVATE cxx_std_20)
+target_compile_definitions(hydrocouplesdk_core PRIVATE CYTHON_LIMITED_API=1)
+target_include_directories(hydrocouplesdk_core PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src" "${_hydrocouple_package_include}")
+target_link_libraries(hydrocouplesdk_core PRIVATE HydroCoupleSDK)
+set_target_properties(hydrocouplesdk_core PROPERTIES OUTPUT_NAME _core)
+if(APPLE)
+    set_property(TARGET hydrocouplesdk_core PROPERTY INSTALL_RPATH "@loader_path/lib")
+elseif(UNIX)
+    set_property(TARGET hydrocouplesdk_core PROPERTY INSTALL_RPATH "$ORIGIN/lib")
+endif()
+install(TARGETS hydrocouplesdk_core LIBRARY DESTINATION .)
 
 # MeshKit is linked privately and statically into HydroCoupleTools. Its own
 # install rules also add its static archives, headers and CMake package,

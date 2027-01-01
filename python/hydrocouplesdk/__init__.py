@@ -1,9 +1,20 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2014-2026 Caleb Buahin
-"""The prebuilt HydroCouple SDK.
+"""The HydroCouple SDK: runs compositions of HydroCouple components.
 
-This package has no Python API of its own. It ships the SDK's C++ headers,
-shared libraries and CMake package, and tells build tools where they are::
+::
+
+    import hydrocouplesdk
+
+    result = hydrocouplesdk.run("composition.json", components="plugins/",
+                                output="out/")
+
+:class:`CompositionRunner` does the same step by step.
+:mod:`hydrocouplesdk.component` has the SDK's workflows and
+:mod:`hydrocouplesdk.io` what reads composition documents.
+
+The package also ships the SDK's C++ headers, shared libraries and CMake
+package, and tells build tools where they are::
 
     find_package(HydroCoupleSDK 2.0 CONFIG REQUIRED)
     target_link_libraries(my_component PRIVATE HydroCoupleSDK::HydroCoupleSDK)
@@ -20,6 +31,10 @@ from importlib import metadata
 from pathlib import Path
 
 __all__ = [
+    "CompositionError",
+    "CompositionRunner",
+    "Progress",
+    "RunResult",
     "__version__",
     "add_dll_directory",
     "get_cmake_dir",
@@ -27,6 +42,7 @@ __all__ = [
     "get_library_dir",
     "get_prefix",
     "get_schema_dir",
+    "run",
 ]
 
 _PREFIX = Path(__file__).resolve().parent
@@ -72,8 +88,26 @@ def add_dll_directory():
     On Windows, adds :func:`get_library_dir` to the DLL search path and
     returns the handle from :func:`os.add_dll_directory` (close it to undo).
     Elsewhere components find the SDK through their run path, and this
-    returns ``None``.
+    returns ``None``. Importing this package has done it already.
     """
     if os.name != "nt":
         return None
     return os.add_dll_directory(get_library_dir())
+
+
+_DLL_DIRECTORY = add_dll_directory()  # for the compiled module
+
+
+def __getattr__(name):
+    # The compiled module and the SDK library are loaded at the first use, not
+    # by a build script that only asks for a path.
+    if name in ("CompositionError", "CompositionRunner", "Progress",
+                "RunResult", "run"):
+        from . import _core
+
+        return getattr(_core, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))
