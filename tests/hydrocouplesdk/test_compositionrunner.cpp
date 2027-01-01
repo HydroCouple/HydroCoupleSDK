@@ -797,11 +797,68 @@ TEST(CompositionRunnerTest, DescribesTheVariablesOfAGeoPackage)
                   SQLITE_OK);
         return cells;
     };
-    EXPECT_EQ(read("SELECT item_id, units, description FROM variables"),
-              (std::vector<std::string>{"out", "m3/s", "Flow out of the stage"}));
+    // Both stages publish "out": each keeps values of its own.
+    EXPECT_EQ(read("SELECT item_id, units, description FROM variables ORDER BY item_id"),
+              (std::vector<std::string>{"down/out", "m3/s", "Flow out of the stage",
+                                        "up/out", "m3/s", "Flow out of the stage"}));
     EXPECT_EQ(read("SELECT name FROM simulations"), std::vector<std::string>{"flood"});
     EXPECT_EQ(read("SELECT count(*) FROM result_timeseries"), std::vector<std::string>{"6"});
     sqlite3_close(db);
+}
+
+TEST(CompositionRunnerTest, AGeoPackageGivesBackEachComponentsValuesAndTimes)
+{
+    const auto dir = artifactDir("geopackage-clocks");
+    TimedStage fast(4, 0.25), slow(2, 1.0);
+    Instances instances{{{"up", &fast}, {"down", &slow}}};
+    CompositionRunner runner(instances.resolver());
+    runner.setOutputDirectory(dir);
+    std::string message;
+    auto document = chain({{"writers", {{{"type", "geopackage"}, {"path", "results.gpkg"}}}},
+                           {"run", {{"manifest", "run.json"}}}});
+    ASSERT_TRUE(runner.open(document, {}, message)) << message;
+    ASSERT_EQ(runner.run(), RunStatus::Completed);
+
+    IO::RunManifest manifest;
+    ASSERT_TRUE(IO::RunManifest::read(dir / "run.json", manifest, message)) << message;
+    ASSERT_EQ(manifest.results.size(), 2u);
+    const auto timesOf = [&](const IO::ResultEntry &entry) {
+        std::vector<double> times;
+        auto reader = IO::createResultReader(entry.format, message);
+        EXPECT_TRUE(reader->open(manifest.artifactPath(entry), message)) << message;
+        EXPECT_TRUE(reader->readTimes(entry, times, message)) << message;
+        return times;
+    };
+    const auto *up = manifest.entry("up", "out"), *down = manifest.entry("down", "out");
+    ASSERT_TRUE(up && down);
+    EXPECT_EQ(valuesOf(manifest, *up), (std::vector<double>{2, 2, 2, 2}));
+    EXPECT_EQ(valuesOf(manifest, *down), (std::vector<double>{2.5, 2.5}));
+    EXPECT_EQ(timesOf(*up), (std::vector<double>{100.25, 100.5, 100.75, 101}));
+    EXPECT_EQ(timesOf(*down), (std::vector<double>{101, 102}));
+}
+
+TEST(CompositionRunnerTest, AGeoPackageKeepsTheShapeOfLayers)
+{
+    const auto dir = artifactDir("geopackage-layers");
+    MeshStage up(true);
+    Stage     down;
+    Instances instances{{{"up", &up}, {"down", &down}}};
+    CompositionRunner runner(instances.resolver());
+    runner.setOutputDirectory(dir);
+    runner.setDefaultManifest("run.json");
+    std::string message;
+    ASSERT_TRUE(runner.open(
+        chain({{"writers", {{{"type", "geopackage"}, {"path", "results.gpkg"}}}}}), {}, message))
+        << message;
+    ASSERT_EQ(runner.run(), RunStatus::Completed);
+
+    IO::RunManifest manifest;
+    ASSERT_TRUE(IO::RunManifest::read(dir / "run.json", manifest, message)) << message;
+    const auto *temperature = manifest.entry("up", "temperature");
+    ASSERT_NE(temperature, nullptr);
+    EXPECT_EQ(temperature->shape, (std::vector<int64_t>{3, 2, 2}));
+    EXPECT_EQ(valuesOf(manifest, *temperature),
+              (std::vector<double>{1, 101, 11, 111, 2, 102, 12, 112, 3, 103, 13, 113}));
 }
 #endif
 

@@ -16,6 +16,7 @@
 #include <cstring>
 #include <ctime>
 #include <map>
+#include <set>
 
 namespace HydroCouple::SDK::IO {
 
@@ -148,8 +149,10 @@ struct GeoPackageWriter::Impl
      */
     struct ObservedExtent
     {
-        int64_t timeLevels  = 0; //!< Snapshots that carried the item.
-        int64_t objectCount = 0; //!< Elements in its first snapshot.
+        std::string itemId;      //!< The item's id, without its component.
+        std::string componentId; //!< The component that publishes it.
+        int64_t timeLevels = 0; //!< Snapshots that carried the item.
+        std::vector<int64_t> shape; //!< Its shape in its first snapshot.
         DataKind kind = DataKind::Float64; //!< Kind in its first snapshot (not reported; the catalog says Float64).
     };
 
@@ -162,7 +165,8 @@ struct GeoPackageWriter::Impl
         std::string description; //!< variables.description.
         int64_t     variableId = -1; //!< variables.id; -1 until the row is inserted.
     };
-    std::map<std::string, FieldMeta> fields; //!< Per item id, from addField() or first appearance.
+    std::map<std::string, FieldMeta> fields; //!< Per variable name, from addField() or first appearance.
+    std::set<std::string> qualified; //!< Item ids written as \c \<component\>/\<item\>.
 
     std::string error;           //!< Last failure message.
     DbPtr       db;              //!< The connection.
@@ -171,22 +175,26 @@ struct GeoPackageWriter::Impl
     int64_t     simulationId = -1; //!< simulations.id of this run.
     int         pendingRows  = 0;  //!< Rows inserted since the last commit.
 
-    std::vector<std::string>                       itemOrder; //!< Item ids in order of first appearance.
-    std::map<std::string, ObservedExtent>          extents;   //!< Observed extent per item id.
+    std::vector<std::string>                       itemOrder; //!< Variable names in order of first appearance.
+    std::map<std::string, ObservedExtent>          extents;   //!< Observed extent per variable name.
     bool   haveTimes = false; //!< Whether a snapshot has been written.
     double firstTime = 0.0;   //!< Time of the first snapshot.
     double lastTime  = 0.0;   //!< Time of the last snapshot.
 
     /*!
-     * Returns (creating on demand) the variables row id for \p itemId.
+     * Returns (creating on demand) the variables row id for \p name.
      *
-     * \param[in]  itemId Item id; registered in #fields when unknown.
+     * \param[in]  name   Variable name; registered in #fields when unknown,
+     *                    with the metadata of \p itemId.
+     * \param[in]  itemId Its item id, without its component.
      * \param[out] id     The variables row id.
      * \return False when the insert fails (#error holds the SQLite message).
      */
-    bool variableId(const std::string &itemId, int64_t &id)
+    bool variableId(const std::string &name, const std::string &itemId, int64_t &id)
     {
-        FieldMeta &meta = fields[itemId]; // auto-registers
+        if (fields.count(name) == 0)
+            fields[name] = FieldMeta(fields[itemId]);
+        FieldMeta &meta = fields[name];
         if (meta.variableId >= 0)
         {
             id = meta.variableId;
@@ -201,7 +209,7 @@ struct GeoPackageWriter::Impl
             error = sqlite3_errmsg(db.db);
             return false;
         }
-        sqlite3_bind_text(stmt.stmt, 1, itemId.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt.stmt, 1, name.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt.stmt, 2, meta.units.c_str(), -1,
                           SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt.stmt, 3, meta.description.c_str(), -1,
@@ -269,6 +277,11 @@ void GeoPackageWriter::addField(const std::string &itemId,
     Impl::FieldMeta &meta = m_impl->fields[itemId];
     meta.units       = units;
     meta.description = description;
+}
+
+void GeoPackageWriter::separateComponents(const std::string &itemId)
+{
+    m_impl->qualified.insert(itemId);
 }
 
 std::string GeoPackageWriter::name() const
@@ -471,25 +484,49 @@ int GeoPackageWriter::write(const Snapshot &snapshot)
     {
         impl.firstTime = snapshot.time();
         impl.haveTimes = true;
+
+        // As in CSVWriter: an id two components publish is written as
+        // <component>/<item>, so each keeps its own rows.
+        std::map<std::string, std::string> firstComponent;
+        for (const FieldSlice &field : snapshot.fields())
+        {
+            const auto [first, added] =
+                firstComponent.emplace(field.itemId, field.componentId);
+            if (!added && first->second != field.componentId)
+                impl.qualified.insert(field.itemId);
+        }
     }
     impl.lastTime = snapshot.time();
 
     for (const FieldSlice &field : snapshot.fields())
     {
+        const std::string name =
+            impl.qualified.count(field.itemId) != 0 && !field.componentId.empty()
+                ? field.componentId + "/" + field.itemId
+                : field.itemId;
         int64_t variableId = -1;
-        if (!impl.variableId(field.itemId, variableId))
+        if (!impl.variableId(name, field.itemId, variableId))
             return 40;
 
         const int64_t count = field.elementCount();
 
         // Observed extents back the catalog: a long-format table states
-        // neither the time count nor the object count.
-        Impl::ObservedExtent &extent = impl.extents[field.itemId];
+        // neither the time count nor the shape its object indices run over.
+        Impl::ObservedExtent &extent = impl.extents[name];
         if (extent.timeLevels == 0)
         {
-            impl.itemOrder.push_back(field.itemId);
-            extent.objectCount = count;
-            extent.kind        = field.kind;
+            impl.itemOrder.push_back(name);
+            extent.itemId      = field.itemId;
+            extent.componentId = field.componentId;
+            extent.shape = field.shape;
+            extent.kind  = field.kind;
+        }
+        else if (extent.componentId != field.componentId)
+        {
+            impl.error = "field '" + field.itemId + "' comes from component '" +
+                         field.componentId + "' as well as '" + extent.componentId +
+                         "'; name it to separateComponents()";
+            return 46;
         }
         ++extent.timeLevels;
         for (int64_t i = 0; i < count; ++i)
@@ -568,21 +605,30 @@ std::vector<ResultEntry> GeoPackageWriter::catalog() const
     std::vector<ResultEntry> entries;
     entries.reserve(impl.itemOrder.size());
 
-    for (const std::string &itemId : impl.itemOrder)
+    for (const std::string &name : impl.itemOrder)
     {
-        const Impl::ObservedExtent &extent = impl.extents.at(itemId);
+        const Impl::ObservedExtent &extent = impl.extents.at(name);
 
         ResultEntry entry;
-        entry.itemId     = itemId;
+        entry.itemId     = extent.itemId;
         entry.artifact   = impl.path.filename().string();
         entry.format     = "geopackage";
-        entry.variable   = itemId;
+        entry.variable   = name;
+        if (name != extent.itemId)
+            entry.componentId = extent.componentId;
         // result_timeseries stores REAL regardless of the source kind.
         entry.kind       = DataKind::Float64;
-        entry.shape      = {extent.timeLevels, extent.objectCount};
-        entry.dimensions = {"time", "object"};
+        entry.shape      = {extent.timeLevels};
+        entry.dimensions = {"time"};
+        for (size_t d = 0; d < extent.shape.size(); ++d)
+        {
+            entry.shape.push_back(extent.shape[d]);
+            entry.dimensions.push_back(extent.shape.size() == 1
+                                           ? "object"
+                                           : "object_" + std::to_string(d));
+        }
 
-        const auto meta = impl.fields.find(itemId);
+        const auto meta = impl.fields.find(name);
         if (meta != impl.fields.end())
         {
             entry.units       = meta->second.units;

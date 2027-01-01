@@ -41,6 +41,17 @@ with 2.0.0-beta.2 run on this release without a rebuild.
 - The macOS wheels are built on macOS 26, with the compiler of the
   `hydrocouple` wheels.
 
+### Fixed
+
+- A GeoPackage keeps the values of two components apart when their outputs
+  have the same id. They were stored under one variable, mixed together. Such
+  a variable is now named `<component>/<item>`, as in CSV files;
+  `GeoPackageWriter::separateComponents()` names the ids.
+- A run that records values in layers to a GeoPackage writes its manifest: the
+  catalog gives the values their shape.
+- The times read back from a GeoPackage are the recorded ones. They were
+  spread evenly between the first and the last.
+
 ## [2.0.0-beta.2] — 2027-01-01
 
 The first published release of the 2.0 SDK, built against the HydroCouple

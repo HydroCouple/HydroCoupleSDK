@@ -665,7 +665,7 @@ private:
  * Reads the SDK's GeoPackage result schema.
  *
  * \c result_timeseries stores one row per (variable, object_index,
- * elapsed_time), so the reader reconstructs the { time, object } array
+ * elapsed_time), so the reader reconstructs the { time, object... } array
  * from the shape the catalog recorded — it never infers one from the
  * table.
  */
@@ -724,6 +724,33 @@ public:
                                 values[static_cast<size_t>(flat)];
                         });
         return scatterDoubles(selected, into, message);
+    }
+
+    [[nodiscard]] bool readTimes(const ResultEntry &entry,
+                                 std::vector<double> &times,
+                                 std::string &message) override
+    {
+        static constexpr const char *kSql =
+            "SELECT DISTINCT t.elapsed_time FROM result_timeseries t "
+            "JOIN variables v ON t.variable_id = v.id WHERE v.item_id = ? "
+            "ORDER BY t.elapsed_time";
+
+        sqlite3_stmt *statement = nullptr;
+        if (sqlite3_prepare_v2(m_db, kSql, -1, &statement, nullptr) !=
+            SQLITE_OK)
+        {
+            message = "GeoPackage query failed: " +
+                      std::string(sqlite3_errmsg(m_db));
+            return false;
+        }
+        sqlite3_bind_text(statement, 1, entry.variableName().c_str(), -1,
+                          SQLITE_TRANSIENT);
+        times.clear();
+        while (sqlite3_step(statement) == SQLITE_ROW)
+            times.push_back(sqlite3_column_double(statement, 0));
+        sqlite3_finalize(statement);
+        message.clear();
+        return true;
     }
 
     [[nodiscard]] bool readMesh(const ResultEntry &entry,

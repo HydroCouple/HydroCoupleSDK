@@ -348,6 +348,20 @@ hdf5Writer(const IO::WriterSpec &spec, const std::filesystem::path &path,
 }
 #endif
 
+//! The ids of the outputs that two or more components publish. Components
+//! recorded at times of their own are never together in a snapshot, which is
+//! where the writers look for such ids.
+std::set<std::string>
+sharedIds(const std::vector<HydroCouple::IModelComponent *> &components)
+{
+    std::set<std::string> seen, shared;
+    for (const auto *component : components)
+        for (const auto *output : component->outputs())
+            if (isRecordable(*output) && !seen.insert(output->id()).second)
+                shared.insert(output->id());
+    return shared;
+}
+
 #ifdef HYDROCOUPLESDK_HAVE_GEOPACKAGE
 std::shared_ptr<IO::IOutputWriter>
 geopackageWriter(const IO::WriterSpec &spec, const std::filesystem::path &path,
@@ -355,12 +369,18 @@ geopackageWriter(const IO::WriterSpec &spec, const std::filesystem::path &path,
 {
     auto writer = std::make_shared<IO::GeoPackageWriter>(
         path, spec.config.value("simulation", std::string("simulation")));
+    const auto shared = sharedIds(components);
+    for (const auto &id : shared)
+        writer->separateComponents(id);
     for (const auto *component : components)
         for (const auto *output : component->outputs())
             if (isRecordable(*output))
             {
                 const FieldText text = textOf(spec, *output);
-                writer->addField(output->id(), text.units, text.description);
+                writer->addField(shared.count(output->id()) != 0
+                                     ? component->id() + "/" + output->id()
+                                     : output->id(),
+                                 text.units, text.description);
             }
     return writer;
 }
@@ -384,13 +404,8 @@ makeWriter(const IO::WriterSpec &spec, const std::filesystem::path &directory,
     if (spec.type == "csv")
     {
         auto writer = std::make_shared<IO::CSVWriter>(path);
-        // Two components recorded at times of their own are never together in
-        // a snapshot, which is where the writer looks for ids they share.
-        std::set<std::string> seen;
-        for (const auto *component : components)
-            for (const auto *output : component->outputs())
-                if (isRecordable(*output) && !seen.insert(output->id()).second)
-                    writer->separateComponents(output->id());
+        for (const auto &id : sharedIds(components))
+            writer->separateComponents(id);
         return writer;
     }
 

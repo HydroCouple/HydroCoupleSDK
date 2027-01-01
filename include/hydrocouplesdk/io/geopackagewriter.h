@@ -55,8 +55,12 @@ namespace HydroCouple::SDK::IO {
  * REAL; \c object_index is the element's index within its field (the mesh
  * node/face ordinal for mesh-located fields).
  *
- * \c variables.item_id is unique, so two items with the same id share one
- * variable row. catalog() names the mesh \c meshName of the writer's
+ * As in CSVWriter, an item id that the first snapshot carries from two or
+ * more components (FieldSlice::componentId), or that separateComponents()
+ * names, is written to \c variables.item_id as \c \<component\>/\<item\>, so
+ * each component keeps its own values; every other id is written bare. A
+ * field of several dimensions is stored by its row-major position, and its
+ * shape is in the catalog. catalog() names the mesh \c meshName of the writer's
  * MeshDefinition even when setMesh() was never called, so its entries then
  * carry the default name "mesh".
  *
@@ -106,13 +110,26 @@ public:
      * entry. Calling it again for the same id before that replaces the
      * metadata.
      *
-     * \param[in] itemId      FieldSlice::itemId of the field.
+     * \param[in] itemId      FieldSlice::itemId of the field, or
+     *                        \c \<component\>/\<item\> for one component's
+     *                        field of an id that several publish.
      * \param[in] units       Written to \c variables.units and the catalog.
      * \param[in] description Written to \c variables.description and the
      *                        catalog.
      */
     void addField(const std::string &itemId, const std::string &units = "",
                   const std::string &description = "");
+
+    /*!
+     * \brief Names an item id that two or more components publish.
+     *
+     * Needed when those components are never together in the first snapshot,
+     * as when each is recorded at a time of its own. Call before the first
+     * write().
+     *
+     * \param[in] itemId The shared id, written as \c \<component\>/\<item\>.
+     */
+    void separateComponents(const std::string &itemId);
 
     // ── IOutputWriter ─────────────────────────────────────────────────────
 
@@ -146,7 +163,9 @@ public:
      * \param[in] snapshot The time level to write.
      * \return 0 on success; nonzero on unsupported kinds or SQLite failure:
      *         40 inserting a \c variables row, 41 an unsupported kind, 42
-     *         inserting a value row, 43 committing a full transaction.
+     *         inserting a value row, 43 committing a full transaction, 46 an
+     *         item id that a second component publishes without
+     *         separateComponents().
      */
     [[nodiscard]] int write(const Snapshot &snapshot) override;
 
