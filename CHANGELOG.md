@@ -11,6 +11,16 @@ MAJOR.MINOR must match the interface headers it is built against
 
 ## [Unreleased]
 
+### Added
+
+- Components in Python: `hydrocouplesdk.component` has the base classes
+  `ModelComponent`, `TimeModelComponent` and `AdaptedOutput`, and `adapt()`
+  for the SDK's own adapted outputs. An author writes what the model does; the
+  items are the SDK's, so compiled components read them without coming through
+  Python, and `values` is a NumPy array over their memory. An exception reaches
+  the caller and is the cause of a `CompositionError`. The connections of such
+  a component last as long as it does.
+
 ## [2.0.0-beta.4] — 2027-01-01
 
 Result files, meshes and rasters from Python. Nothing in the earlier headers
