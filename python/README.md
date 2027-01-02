@@ -26,8 +26,7 @@ python -m hydrocouplesdk run composition.json --components plugins/ --output out
 ```
 
 `hydrocouplesdk.CompositionRunner` takes one step at a time, reports progress
-and can be stopped. Components written in Python take part too. The guide has
-all of it: [Compositions from
+and can be stopped. The guide has all of it: [Compositions from
 Python](https://www.hydrocouple.org/HydroCoupleSDK/guide/python.html).
 
 ## Results, meshes and rasters
@@ -46,6 +45,38 @@ elevations = Raster("dem.tif").read()
 `hydrocouplesdk.io` also writes NetCDF, HDF5, GeoPackage and CSV files, and
 records a time loop of your own: [Files from
 Python](https://www.hydrocouple.org/HydroCoupleSDK/guide/python_files.html).
+
+## Components in Python
+
+```python
+from hydrocouplesdk.component import ModelComponent, Quantity
+
+class Pond(ModelComponent):
+    def __init__(self, id):
+        super().__init__(id)
+        self.share = self.add_argument("share_released", 0.1)
+
+    def on_initialize(self):
+        self.inflow = self.add_input("inflow", 1, Quantity.flow_in_cms())
+        self.outflow = self.add_output("outflow", 1, Quantity.flow_in_cms())
+
+    def on_prepare(self):
+        self.stored = self.steps = 0
+
+    def on_update(self):
+        self.stored += self.inflow.values[0]
+        self.outflow.values = self.share.value * self.stored
+        self.stored -= self.outflow.values[0]
+        self.steps += 1
+        return self.steps == 24    # True: that was the last step
+
+hydrocouplesdk.run("composition.json", components="plugins/",
+                   instances={"pond": Pond("pond")})
+```
+
+Compiled components feed it and are fed by it. There are components with a
+clock, and adapted outputs that change values on the way: [Components in
+Python](https://www.hydrocouple.org/HydroCoupleSDK/guide/python_components.html).
 
 ## Building a component
 
@@ -98,7 +129,7 @@ none of them. Their licenses are in the wheel's `.dist-info/licenses` folder.
 Wheels are built for Linux (manylinux_2_28, x86_64 and aarch64), macOS 11+
 (arm64 and x86_64) and Windows (x64), each for Python 3.10 and newer. The
 package version follows the SDK's:
-`2.0.0-beta.4` is published as `2.0.0b4`, so `pip install hydrocouplesdk`
+`2.0.0-beta.5` is published as `2.0.0b5`, so `pip install hydrocouplesdk`
 skips pre-releases unless `--pre` or an explicit version is given.
 
 MIT license. The tools library includes MeshKit (Apache-2.0); its LICENSE and

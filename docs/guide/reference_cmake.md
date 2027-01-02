@@ -133,7 +133,7 @@ headers. It defines:
 | --- | --- |
 | `HYDROCOUPLESDK_NAME` | `"HydroCoupleSDK"` |
 | `HYDROCOUPLESDK_VERSION_MAJOR`, `_MINOR`, `_PATCH` | 2, 0, 0 |
-| `HYDROCOUPLESDK_VERSION` | `"2.0.0-beta.4"` |
+| `HYDROCOUPLESDK_VERSION` | `"2.0.0-beta.5"` |
 | `HYDROCOUPLESDK_BUILD_ID` | A fixed UUID for the SDK |
 | `HYDROCOUPLESDK_BUILD_COMMIT`, `HYDROCOUPLESDK_BUILD_BRANCH` | The git commit and branch at configure time (`unknown` outside a git checkout) |
 | `HYDROCOUPLESDK_BUILD_DATE` | The configure time, UTC |
@@ -151,5 +151,5 @@ headers. It defines:
 ## Packaging
 
 `cpack` builds a ZIP and a NuGet package on Windows and a gzipped tarball and a NuGet package
-elsewhere, for `HydroCoupleSDK` version 2.0.0-beta.4. The NuGet package id is `HydroCoupleSDK` and
+elsewhere, for `HydroCoupleSDK` version 2.0.0-beta.5. The NuGet package id is `HydroCoupleSDK` and
 its name is `HydroCoupleSDK.<architecture>.<system>`, for example `HydroCoupleSDK.arm64.darwin`.

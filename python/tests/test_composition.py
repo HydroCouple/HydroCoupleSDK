@@ -428,7 +428,11 @@ def test_a_document_is_written_back(plugins):
 
 
 @pytest.mark.parametrize("script, page", [("python_composition/run.py", "python.md"),
-                                          ("python_files/files.py", "python_files.md")])
+                                          ("python_files/files.py", "python_files.md"),
+                                          ("python_component/reservoir.py",
+                                           "python_components.md"),
+                                          ("python_component/chain.py",
+                                           "python_components.md")])
 def test_the_code_of_the_guide(plugins, output, script, page):
     docs = EXAMPLE.parents[1] / "docs"
     done = subprocess.run([sys.executable, docs / "examples" / script, plugins, output],

@@ -100,12 +100,9 @@ hydrocouplesdk.run("composition.json", components="plugins",
                    instances={"channel": MyChannel("channel")})
 ```
 
-`MyChannel` implements `hydrocouple.core.IModelComponent`. Compiled components can feed it and be
-fed by it, and its outputs are recorded with their dimensions and units. An exception that it raises
-ends the run, and is the `__cause__` of the `CompositionError`. Its own code runs at Python's speed,
-once per step. A complete one is in the SDK's tests, `python/tests/python_component.py`.
-
-Inputs that take several providers (`IMultiInput`) cannot be written in Python yet.
+Compiled components can feed `MyChannel` and be fed by it, and its outputs are recorded with their
+dimensions and units. Its own code runs at Python's speed, once per step. How to write one is in
+@ref sdk_guide_python_components.
 
 ## Your own time loop
 
@@ -115,9 +112,7 @@ Inputs that take several providers (`IMultiInput`) cannot be written in Python y
 order: ['catchment', 'channel']
 ```
 
-`ModelInitializer` applies a document without running it, and writes it back with `serialize()`. When
-one of the components is written in Python, keep the `ModelInitializer` for as long as you use them:
-the connections end with it.
+`ModelInitializer` applies a document without running it, and writes it back with `serialize()`.
 `TimeSteppedWorkflow` and `PullDrivenWorkflow` are those of @ref sdk_guide_workflow. `RunRecorder`
 records such a loop: see @ref sdk_guide_python_files.
 

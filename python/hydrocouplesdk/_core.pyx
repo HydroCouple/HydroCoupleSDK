@@ -244,6 +244,8 @@ cdef class _Host:
         else:
             for wrapper in self._instances:
                 raised = python_exception(<CppModelComponentWrapper>wrapper)
+                if raised is None:  # a hydrocouplesdk.component.ModelComponent
+                    raised = getattr(wrapper, "exception", None)
                 if raised is not None:
                     break
         if raised is not None and not isinstance(raised, Exception):

@@ -134,6 +134,7 @@ function(add_python_module name)
 endfunction()
 add_python_module(_core)
 add_python_module(_files)
+add_python_module(_component)
 
 # MeshKit is linked privately and statically into HydroCoupleTools. Its own
 # install rules also add its static archives, headers and CMake package,
