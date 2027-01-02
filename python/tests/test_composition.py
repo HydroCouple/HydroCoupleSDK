@@ -85,12 +85,15 @@ def test_writes_what_the_cpp_program_writes(built, plugins, output):
 @pytest.mark.parametrize("suffix", [".json", ".yaml"])
 def test_runs_a_document_file(plugins, output, suffix):
     document = output / f"composition é{suffix}"
-    text = json.dumps(chain(writers=[{"type": "csv", "path": "out/results.csv"}],
-                            run={"manifest": "out/run.json"}))  # JSON is YAML too
+    text = json.dumps(chain(writers=[{"type": "csv", "path": "out/état.csv"},
+                                     {"type": "geopackage", "path": "out/état.gpkg"}],
+                            run={"manifest": "out/relevé.json"}))  # JSON is YAML too
     document.write_text(text, encoding="utf-8")
     result = run(document, [str(plugins)])
-    assert result.manifest == output / "out" / "run.json"
-    assert (output / "out" / "results.csv").is_file()
+    assert result.manifest == output / "out" / "relevé.json"
+    files = {entry["artifact"] for entry in manifest(result.manifest)["results"]}
+    assert files == {"état.csv", "état.gpkg"}
+    assert all((output / "out" / file).is_file() for file in files)
     assert values(result.components["down"].outputs[0]) == [2.5] * 4
 
 
