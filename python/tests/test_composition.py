@@ -306,6 +306,15 @@ def test_a_component_loaded_beforehand(plugins):
 
 # ── Workflows and documents without a runner ─────────────────────────────
 
+def test_relative_paths_start_from_the_current_folder_or_the_given_one(plugins, monkeypatch):
+    monkeypatch.chdir(plugins)
+    for directory, expected in (({}, plugins), ({"directory": plugins.parent}, plugins.parent)):
+        initializer = ModelInitializer(plugins)
+        initializer.initialize(chain(), **directory)
+        for component in initializer.components.values():
+            assert Path(component.reference_directory).resolve() == expected.resolve()
+
+
 def test_time_stepped_workflow(plugins):
     initializer = ModelInitializer(plugins)
     initializer.initialize(chain())

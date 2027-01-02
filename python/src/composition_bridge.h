@@ -146,7 +146,8 @@ public:
     {
         disconnect();
         m_connected = true;
-        initializer.setDocumentDirectory(std::filesystem::absolute(pathOf(directory)));
+        // "." for the current folder: not every library makes an empty path absolute.
+        initializer.setDocumentDirectory(pathOf(directory.empty() ? "." : directory));
         return outcome(initializer.initializeFromJsonText(json, message), message);
     }
 
