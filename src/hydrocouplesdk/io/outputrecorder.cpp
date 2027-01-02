@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 
 #include "stdafx.h"
+#include "pathtext.h"
 #include "hydrocouplesdk/io/outputrecorder.h"
 
 #include "hydrocouplesdk/io/csvwriter.h"
@@ -391,7 +392,7 @@ makeWriter(const WriterSpec &spec, const std::filesystem::path &directory,
            const std::vector<HydroCouple::IModelComponent *> &components,
            std::string &bound, std::string &message)
 {
-    const std::filesystem::path path = resolved(spec.path, directory);
+    const std::filesystem::path path = resolved(pathOfUtf8(spec.path), directory);
     std::filesystem::create_directories(path.parent_path());
 
     if (spec.type == "csv")

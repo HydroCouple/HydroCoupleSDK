@@ -33,6 +33,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -256,6 +257,43 @@ TEST(CompositionRunnerTest, RunsADocumentToItsEndAndRecordsIt)
         EXPECT_DOUBLE_EQ(entry.time->start, 1.0);
         EXPECT_DOUBLE_EQ(entry.time->end, 3.0);
     }
+}
+
+// The record is JSON, so names go into it as UTF-8 and come back as the same
+// files, whatever code page the system uses for narrow strings.
+TEST(CompositionRunnerTest, RecordsFilesWhoseNamesAreNotAscii)
+{
+    const auto dir = artifactDir("names");
+    const auto document = dir / u8"composition \u00e9.json";
+    std::ofstream(document)
+        << chain({{"writers", {{{"type", "csv"}, {"path", "\xc3\xa9tat.csv"}},
+                               {{"type", "geopackage"}, {"path", "\xc3\xa9tat.gpkg"}}}},
+                  {"run", {{"manifest", "relev\xc3\xa9.json"}}}});
+
+    Stage up, down;
+    Instances instances{{{"up", &up}, {"down", &down}}};
+    CompositionRunner runner(instances.resolver());
+    std::string message;
+    ASSERT_TRUE(runner.open(document, message)) << message;
+    EXPECT_EQ(runner.run(), RunStatus::Completed);
+    EXPECT_TRUE(runner.errors().empty());
+    EXPECT_EQ(runner.manifestPath(), dir / u8"relev\u00e9.json");
+
+    IO::RunManifest manifest;
+    ASSERT_TRUE(IO::RunManifest::read(runner.manifestPath(), manifest, message)) << message;
+    EXPECT_TRUE(manifest.compositionPath.ends_with("composition \xc3\xa9.json"))
+        << manifest.compositionPath;
+    std::set<std::filesystem::path> files;
+    for (const auto &entry : manifest.results)
+    {
+        const auto path = manifest.artifactPath(entry);
+        files.insert(path);
+        EXPECT_TRUE(std::filesystem::is_regular_file(path)) << entry.artifact;
+        auto reader = IO::createResultReader(entry.format, message);
+        ASSERT_TRUE(reader && reader->open(path, message)) << message;
+    }
+    EXPECT_EQ(files, (std::set<std::filesystem::path>{dir / u8"\u00e9tat.csv",
+                                                      dir / u8"\u00e9tat.gpkg"}));
 }
 
 TEST(CompositionRunnerTest, WritesWhereItIsTold)

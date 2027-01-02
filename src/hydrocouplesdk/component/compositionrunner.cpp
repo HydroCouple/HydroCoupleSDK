@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 
 #include "stdafx.h"
+#include "../io/pathtext.h"
 #include "hydrocouplesdk/component/compositionrunner.h"
 
 #include "hydrocouplesdk/component/pulldrivenworkflow.h"
@@ -394,7 +395,7 @@ IO::RunStatus CompositionRunner::finish()
 
         const std::string named = run.initializer.spec().runManifest;
         const std::filesystem::path path =
-            named.empty() ? run.defaultManifest : std::filesystem::path(named);
+            named.empty() ? run.defaultManifest : IO::pathOfUtf8(named);
         std::string message;
         if (!path.empty() && !run.recorder->writeManifest(path, status(), message))
             run.fail(message);

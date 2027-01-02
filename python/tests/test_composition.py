@@ -60,7 +60,7 @@ def manifest(path):
 # ── A run ────────────────────────────────────────────────────────────────
 
 def test_writes_what_the_cpp_program_writes(built, plugins, output):
-    program = next(built.glob("serial_coupling*"))
+    program = built / ("serial_coupling.exe" if sys.platform == "win32" else "serial_coupling")
     env = None
     if sys.platform == "win32":
         import os

@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 
 #include "stdafx.h"
+#include "../io/pathtext.h"
 #include "hydrocouplesdk/component/resultsmodelcomponent.h"
 #include "hydrocouplesdk/data/abstractoutput.h"
 #include "hydrocouplesdk/core/dimension.h"
@@ -568,7 +569,7 @@ void ResultsModelComponent::initialize()
         IO::MeshDefinition mesh;std::string detail;nlohmann::json ref;
         bool spatial=false;std::shared_ptr<RecordedSurface> geometry;
         if (entry->geometry.is_object()) {
-            const auto geometryPath=m_impl->manifest.directory/entry->geometry.at("artifact").get<std::string>();
+            const auto geometryPath=m_impl->manifest.directory/IO::pathOfUtf8(entry->geometry.at("artifact").get<std::string>());
             const std::string geometryKey=geometryPath.string();
             const auto cached=m_impl->geometries.find(geometryKey);
             if (cached!=m_impl->geometries.end()) {geometry=cached->second;mesh=geometry->mesh;}

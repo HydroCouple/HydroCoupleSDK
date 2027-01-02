@@ -60,6 +60,9 @@ with 2.0.0-beta.2 run on this release without a rebuild.
   catalog gives the values their shape.
 - The times read back from a GeoPackage are the recorded ones. They were
   spread evenly between the first and the last.
+- On Windows, a run whose document or result files have names that are not
+  plain ASCII writes its manifest and can be read again: the names are stored
+  as UTF-8, not in the system's code page, which JSON refused.
 
 ## [2.0.0-beta.2] — 2027-01-01
 
