@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 
 #include "stdafx.h"
+#include "pathtext.h"
 #include "hydrocouplesdk/io/csvwriter.h"
 
 #include <iomanip>
@@ -157,7 +158,7 @@ std::vector<ResultEntry> CSVWriter::catalog() const
 
         ResultEntry entry;
         entry.itemId   = extent.itemId;
-        entry.artifact = m_path.filename().string();
+        entry.artifact = utf8Of(m_path.filename());
         entry.format   = "csv";
         entry.variable = name;
         entry.kind     = extent.kind;

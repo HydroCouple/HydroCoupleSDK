@@ -45,6 +45,7 @@
  */
 
 #include "stdafx.h"
+#include "pathtext.h"
 #include "hydrocouplesdk/io/hdf5ugridwriter.h"
 #include "hydrocouplesdk/io/cftimeaxis.h"
 #include "hydrocouplesdk/io/iolibrarylock.h"
@@ -834,7 +835,7 @@ std::vector<ResultEntry> HDF5UGRIDWriter::catalog() const
     {
         ResultEntry entry;
         entry.itemId      = field.itemId;
-        entry.artifact    = m_impl->path.filename().string();
+        entry.artifact    = utf8Of(m_impl->path.filename());
         entry.format      = "hdf5_ugrid";
         entry.variable    = field.itemId;
         entry.kind        = DataKind::Float64; // UGRID fields store doubles

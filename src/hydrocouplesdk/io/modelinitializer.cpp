@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 
 #include "stdafx.h"
+#include "pathtext.h"
 #include "hydrocouplesdk/io/modelinitializer.h"
 #include "hydrocouplesdk/component/abstractmodelcomponent.h"
 #include "hydrocouplesdk/component/resultsmodelcomponent.h"
@@ -366,7 +367,7 @@ void ModelInitializer::disconnect()
 HydroCouple::IModelComponent *ModelInitializer::openRecordedComponent(
     const ComponentSpec &block, std::string &message)
 {
-    std::filesystem::path manifestPath(block.resultsManifest);
+    std::filesystem::path manifestPath = pathOfUtf8(block.resultsManifest);
     if (manifestPath.is_relative() && !m_documentDirectory.empty())
         manifestPath = m_documentDirectory / manifestPath;
 

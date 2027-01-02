@@ -9,6 +9,7 @@
  */
 
 #include "stdafx.h"
+#include "pathtext.h"
 #include "hydrocouplesdk/io/geopackagewriter.h"
 
 #include <sqlite3.h>
@@ -313,7 +314,7 @@ int GeoPackageWriter::initialize()
         std::filesystem::create_directories(impl.path.parent_path(), ec);
     std::filesystem::remove(impl.path, ec);
 
-    if (sqlite3_open_v2(impl.path.string().c_str(), &impl.db.db,
+    if (sqlite3_open_v2(utf8Of(impl.path).c_str(), &impl.db.db,
                         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
                         nullptr) != SQLITE_OK)
     {
@@ -611,7 +612,7 @@ std::vector<ResultEntry> GeoPackageWriter::catalog() const
 
         ResultEntry entry;
         entry.itemId     = extent.itemId;
-        entry.artifact   = impl.path.filename().string();
+        entry.artifact   = utf8Of(impl.path.filename());
         entry.format     = "geopackage";
         entry.variable   = name;
         if (name != extent.itemId)

@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 
 #include "stdafx.h"
+#include "pathtext.h"
 #include "hydrocouplesdk/io/resultreader.h"
 #include "hydrocouplesdk/data/bufferio.h"
 #include "hydrocouplesdk/io/cftimeaxis.h"
@@ -683,7 +684,7 @@ public:
     [[nodiscard]] bool open(const std::filesystem::path &path,
                             std::string &message) override
     {
-        if (sqlite3_open_v2(path.string().c_str(), &m_db, SQLITE_OPEN_READONLY,
+        if (sqlite3_open_v2(utf8Of(path).c_str(), &m_db, SQLITE_OPEN_READONLY,
                             nullptr) != SQLITE_OK)
         {
             message = "cannot open GeoPackage result artifact \"" +

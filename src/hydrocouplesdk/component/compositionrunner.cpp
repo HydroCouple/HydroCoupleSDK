@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 
 #include "stdafx.h"
+#include "../io/pathtext.h"
 #include "hydrocouplesdk/component/compositionrunner.h"
 
 #include "hydrocouplesdk/component/pulldrivenworkflow.h"
@@ -398,7 +399,7 @@ makeWriter(const IO::WriterSpec &spec, const std::filesystem::path &directory,
            const std::vector<HydroCouple::IModelComponent *> &components,
            std::string &bound, std::string &message)
 {
-    const std::filesystem::path path = resolved(spec.path, directory);
+    const std::filesystem::path path = resolved(IO::pathOfUtf8(spec.path), directory);
     std::filesystem::create_directories(path.parent_path());
 
     if (spec.type == "csv")
@@ -617,7 +618,7 @@ struct CompositionRunner::Impl
         const std::filesystem::path directory =
             outputDirectory.empty() ? documentDirectory : outputDirectory;
         manifest = spec.runManifest.empty() ? defaultManifest
-                                            : std::filesystem::path(spec.runManifest);
+                                            : IO::pathOfUtf8(spec.runManifest);
         if (!manifest.empty())
             manifest = resolved(manifest, directory);
 
