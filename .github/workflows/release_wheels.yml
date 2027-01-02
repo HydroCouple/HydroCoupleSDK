@@ -35,34 +35,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  # HydroCouple interface headers the SDK is built against (and ships).
-  # A release tag, so that a wheel can be built again from the same headers.
-  # MAJOR.MINOR must match the SDK; the configure step checks it.
-  HYDROCOUPLE_REF: v2.0.0-beta.1
-
 jobs:
   wheels:
     name: Wheel (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        # Native runners for each architecture; one py3-none wheel each.
-        os: [ ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest ]
+        # Native runners for each architecture; one wheel each, for every
+        # Python from 3.10 on (cp310-abi3). The interface headers come with
+        # the hydrocouple release that python/pyproject.toml pins.
+        # macOS 26 has the compiler of the hydrocouple wheels, whose loader
+        # refuses a component from another major version.
+        os: [ ubuntu-latest, ubuntu-24.04-arm, macos-26, macos-26-intel, windows-latest ]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     steps:
       - name: Check out the SDK
         uses: actions/checkout@v7
-
-      # Inside this checkout, so the Linux build container (which copies the
-      # repository) sees it too; python/CMakeLists.txt looks here first.
-      - name: Check out the HydroCouple interface headers
-        uses: actions/checkout@v7
-        with:
-          repository: HydroCouple/HydroCouple
-          ref: ${{ env.HYDROCOUPLE_REF }}
-          path: HydroCouple
 
       # vcpkg at the commit vcpkg.json names as its builtin-baseline: the
       # port versions the SDK's own CI resolves. Linux clones it inside the
@@ -120,7 +109,8 @@ jobs:
           echo "VCPKG_BINARY_SOURCES=clear;files,$cache,readwrite" >> "$GITHUB_ENV"
 
       # Builds, repairs and tests the wheel ([tool.cibuildwheel] in
-      # python/pyproject.toml); the tests build a C++ consumer against it.
+      # python/pyproject.toml); the tests build a C++ consumer and a few
+      # component libraries against it, and run them from Python.
       - name: Build and test the wheel
         uses: pypa/cibuildwheel@v4.3.5
         with:

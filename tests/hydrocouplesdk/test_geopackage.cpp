@@ -10,6 +10,7 @@
 
 #include "hydrocouplesdk/io/geopackagewriter.h"
 #include "hydrocouplesdk/io/iothread.h"
+#include "hydrocouplesdk/io/resultreader.h"
 
 #include <sqlite3.h>
 
@@ -250,6 +251,50 @@ TEST(GeoPackageWriterTest, BufferedInsertsFlushAcrossTransactions)
     EXPECT_DOUBLE_EQ(
         scalarQuery(db, "SELECT COUNT(*) FROM result_timeseries"), 18.0);
     sqlite3_close(db);
+}
+
+TEST(GeoPackageWriterTest, TwoComponentsKeepTheirValuesAndUnevenTimes)
+{
+    const auto path = artifactPath("io_results_components.gpkg");
+    GeoPackageWriter writer(path);
+    writer.addField("flow", "m3/s");
+    writer.addField("down/flow", "ft3/s");
+    ASSERT_EQ(writer.initialize(), 0) << writer.errorMessage();
+    const auto flowOf = [](const std::string &component, double value) {
+        FieldSlice field  = doubleField("flow", {value, value + 0.5});
+        field.componentId = component;
+        return field;
+    };
+    for (const double time : {100.0, 101.0, 104.0})
+    {
+        Snapshot snapshot(time);
+        snapshot.addField(flowOf("up", time));
+        snapshot.addField(flowOf("down", -time));
+        snapshot.addField(doubleField("only", {time}));
+        EXPECT_EQ(writer.write(snapshot), 0) << writer.errorMessage();
+    }
+    Snapshot late(105.0);
+    auto other        = doubleField("only", {1.0});
+    other.componentId = "down";
+    late.addField(std::move(other));
+    EXPECT_EQ(writer.write(late), 46);
+    EXPECT_NE(writer.errorMessage().find("separateComponents()"), std::string::npos);
+    ASSERT_EQ(writer.finalize(), 0) << writer.errorMessage();
+
+    const auto entries = writer.catalog();
+    ASSERT_EQ(entries.size(), 3u);
+    EXPECT_EQ(entries[0].componentId + ' ' + entries[0].itemId + ' ' + entries[0].units,
+              "up flow m3/s");
+    EXPECT_EQ(entries[1].componentId + ' ' + entries[1].itemId + ' ' + entries[1].units,
+              "down flow ft3/s");
+    EXPECT_EQ(entries[2].componentId + ' ' + entries[2].variable, " only");
+
+    std::string message;
+    auto reader = createResultReader("geopackage", message);
+    ASSERT_TRUE(reader->open(path, message)) << message;
+    std::vector<double> times;
+    ASSERT_TRUE(reader->readTimes(entries[1], times, message)) << message;
+    EXPECT_EQ(times, (std::vector<double>{100.0, 101.0, 104.0}));
 }
 
 TEST(GeoPackageWriterTest, InvalidMeshFailsInitialize)

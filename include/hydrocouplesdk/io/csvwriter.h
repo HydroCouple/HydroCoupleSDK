@@ -26,9 +26,9 @@
  * unreadable by the CSV result reader.
  *
  * An item id that the first snapshot carries from two or more components
- * (FieldSlice::componentId) is written as \c \<component\>/\<item\>, so each
- * component keeps its own rows and catalog entry; every other id is
- * written bare, as it always was.
+ * (FieldSlice::componentId), or that separateComponents() names, is written
+ * as \c \<component\>/\<item\>, so each component keeps its own rows and
+ * catalog entry; every other id is written bare, as it always was.
  */
 
 #ifndef HYDROCOUPLESDK_IO_CSVWRITER_H
@@ -77,6 +77,17 @@ public:
      * \param[in] units Time units spelling.
      */
     void setTimeUnits(std::string units) { m_timeUnits = std::move(units); }
+
+    /*!
+     * \brief Names an item id that two or more components publish.
+     *
+     * Needed when those components are never together in the first snapshot,
+     * as when each is recorded at a time of its own. Call before the first
+     * write().
+     *
+     * \param[in] itemId The shared id, written as \c \<component\>/\<item\>.
+     */
+    void separateComponents(const std::string &itemId) { m_qualified.insert(itemId); }
 
     //! Closes the stream if it is still open.
     ~CSVWriter() override = default;
@@ -197,7 +208,7 @@ private:
 
     std::vector<std::string>                     m_itemOrder; //!< Written names in order of first appearance.
     std::unordered_map<std::string, ItemExtent>  m_extents;   //!< Observed extent per written name.
-    std::unordered_set<std::string>              m_qualified; //!< Item ids the first snapshot carried from two or more components.
+    std::unordered_set<std::string>              m_qualified; //!< Item ids written with their component.
     bool    m_haveTimes = false; //!< Whether a snapshot has been written.
     double  m_firstTime = 0.0;   //!< Time of the first snapshot written.
     double  m_lastTime  = 0.0;   //!< Time of the last snapshot written.

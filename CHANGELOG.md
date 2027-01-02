@@ -11,6 +11,50 @@ MAJOR.MINOR must match the interface headers it is built against
 
 ## [Unreleased]
 
+## [2.0.0-beta.3] — 2027-01-01
+
+Compositions run from Python. Built against the HydroCouple 2.0.0-beta.2
+release, whose interface and ABI are those of 2.0.0-beta.1. Components built
+with 2.0.0-beta.2 run on this release without a rebuild.
+
+### Added
+
+- `hydrocouplesdk` runs compositions from Python: `run()` and
+  `CompositionRunner` take a document and the folders with component
+  libraries, and `python -m hydrocouplesdk run` does so from a terminal. The
+  time loop stays in C++. Components written in Python take part, the SDK's
+  workflows and `ModelInitializer` are there too, and errors carry the
+  components' own messages. The compiled module uses Python's stable
+  interface, so there is still one wheel per platform, now for Python 3.10 and
+  newer, and it needs the `hydrocouple` package.
+- `CompositionRunner`: applies a composition document, builds the workflow and
+  the writers it names, runs it and records it, step by step or to the end.
+- `IO::ModelInitializer::adopt()` gives an instance from a component library
+  the document's id and directory, and `disconnect()` undoes the connections.
+- `IO::CSVWriter::separateComponents()` names an item id that several
+  components publish, for components that are never in the same snapshot.
+
+### Changed
+
+- A run manifest that cannot be written because an item's dimensions do not
+  match its values names the item.
+- The macOS wheels are built on macOS 26, with the compiler of the
+  `hydrocouple` wheels.
+
+### Fixed
+
+- A GeoPackage keeps the values of two components apart when their outputs
+  have the same id. They were stored under one variable, mixed together. Such
+  a variable is now named `<component>/<item>`, as in CSV files;
+  `GeoPackageWriter::separateComponents()` names the ids.
+- A run that records values in layers to a GeoPackage writes its manifest: the
+  catalog gives the values their shape.
+- The times read back from a GeoPackage are the recorded ones. They were
+  spread evenly between the first and the last.
+- On Windows, a run whose document or result files have names that are not
+  plain ASCII writes its manifest and can be read again: the names are stored
+  as UTF-8, not in the system's code page, which JSON refused.
+
 ## [2.0.0-beta.2] — 2027-01-01
 
 The first published release of the 2.0 SDK, built against the HydroCouple
@@ -709,7 +753,8 @@ build system, and execution layers against HydroCouple v2.0.0-alpha.1.
 - Device fast paths for `ValuePacker` and a direct GPU-aware-MPI path are
   deferred; device-resident fields exchange through staged copies today.
 
-[Unreleased]: https://github.com/HydroCouple/HydroCoupleSDK/compare/v2.0.0-beta.2...HEAD
+[Unreleased]: https://github.com/HydroCouple/HydroCoupleSDK/compare/v2.0.0-beta.3...HEAD
+[2.0.0-beta.3]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.2
 [2.0.0-alpha.2]: https://github.com/cbuahin/HydroCoupleSDK/releases/tag/v2.0.0-alpha.2
 [2.0.0-alpha.1]: https://github.com/cbuahin/HydroCoupleSDK/releases/tag/v2.0.0-alpha.1

@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 
 #include "stdafx.h"
+#include "pathtext.h"
 #include "hydrocouplesdk/io/csvwriter.h"
 
 #include <iomanip>
@@ -78,7 +79,8 @@ int CSVWriter::write(const Snapshot &snapshot)
             m_error = "field '" + field.itemId + "' comes from component '" +
                       field.componentId + "' as well as '" + extent.componentId +
                       "'; the CSV writer separates components only for an id "
-                      "the first snapshot carries from both";
+                      "the first snapshot carries from both, or one named to "
+                      "separateComponents()";
             return 4;
         }
         ++extent.timeLevels;
@@ -156,7 +158,7 @@ std::vector<ResultEntry> CSVWriter::catalog() const
 
         ResultEntry entry;
         entry.itemId   = extent.itemId;
-        entry.artifact = m_path.filename().string();
+        entry.artifact = utf8Of(m_path.filename());
         entry.format   = "csv";
         entry.variable = name;
         entry.kind     = extent.kind;

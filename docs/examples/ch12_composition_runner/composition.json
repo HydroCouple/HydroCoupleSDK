@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.1",
+  "metadata": { "caption": "Chapter 12 runner example" },
+  "components": [
+    { "id": "main_stem", "arguments": { "scale": { "values": [10.0, 20.0, 30.0] } } },
+    { "id": "tributary", "arguments": { "scale": { "values": [2.0, 4.0, 6.0] } } }
+  ],
+  "workflow": { "strategy": "time_stepped" },
+  "writers": [ { "type": "csv", "path": "results.csv" } ],
+  "run": { "manifest": "run.json" }
+}

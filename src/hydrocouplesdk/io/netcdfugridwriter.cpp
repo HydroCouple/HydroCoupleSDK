@@ -7,6 +7,7 @@
  */
 
 #include "stdafx.h"
+#include "pathtext.h"
 #include "hydrocouplesdk/io/netcdfugridwriter.h"
 #include "hydrocouplesdk/io/cftimeaxis.h"
 #include "hydrocouplesdk/io/iolibrarylock.h"
@@ -1027,7 +1028,7 @@ std::vector<ResultEntry> NetCDFUGRIDWriter::catalog() const
         ResultEntry entry;
         entry.itemId      = field.itemId;
         entry.componentId = m_impl->componentId;
-        entry.artifact    = m_impl->path.filename().string();
+        entry.artifact    = utf8Of(m_impl->path.filename());
         entry.format      = "netcdf_ugrid";
         entry.variable    = field.itemId;
         entry.kind        = DataKind::Float64;
@@ -1062,7 +1063,7 @@ std::vector<ResultEntry> NetCDFUGRIDWriter::catalog() const
     {
         ResultEntry entry;
         entry.itemId      = m_impl->verticalItemId;
-        entry.artifact    = m_impl->path.filename().string();
+        entry.artifact    = utf8Of(m_impl->path.filename());
         entry.format      = "netcdf_ugrid";
         entry.variable    = m_impl->mesh.meshName + "_interface_z";
         entry.kind        = DataKind::Float64;

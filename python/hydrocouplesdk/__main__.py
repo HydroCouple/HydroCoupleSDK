@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2014-2026 Caleb Buahin
-"""``python -m hydrocouplesdk``: print where the SDK is, for build scripts."""
+"""``python -m hydrocouplesdk``: run a composition, or print where the SDK is,
+for build scripts."""
 
 from __future__ import annotations
 
@@ -17,11 +18,51 @@ from . import (
 )
 
 
+def _run(args) -> int:
+    from . import CompositionError, CompositionRunner
+
+    def show(progress):
+        share = "" if progress.fraction is None else f", {progress.fraction:.0%}"
+        print(f"\rstep {progress.step}{share}", end="", file=sys.stderr, flush=True)
+
+    terminal = sys.stderr.isatty()
+    runner = CompositionRunner(args.components, output=args.output,
+                               progress=show if terminal else None)
+    try:
+        runner.open(args.document)
+        result = runner.run()
+    except (CompositionError, OSError) as error:
+        print(f"{chr(10) if terminal else ''}error: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(f"{chr(10) if terminal else ''}stopped after {runner.steps} steps",
+              file=sys.stderr)
+        return 130
+    if terminal:
+        print(file=sys.stderr)
+    print(f"{result.status} after {result.steps} steps")
+    if result.manifest is not None:
+        print(f"manifest  {result.manifest}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m hydrocouplesdk",
-        description="Locate the HydroCouple SDK installed by this wheel.",
+        description="Run a composition, or locate the HydroCouple SDK "
+                    "installed by this wheel.",
     )
+    run = parser.add_subparsers(dest="command", metavar="run").add_parser(
+        "run", help="run a composition document",
+        description="Run a composition document from start to end.")
+    run.add_argument("document", help="the composition, .json or .yaml")
+    run.add_argument("--components", action="append", default=[], metavar="PATH",
+                     help="a component library, or a directory with component "
+                          "libraries; may be given more than once")
+    run.add_argument("--output", metavar="DIRECTORY",
+                     help="where relative paths of writers and of the run "
+                          "manifest start from, instead of the document's "
+                          "directory")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--version", action="store_true", help="the SDK version")
     group.add_argument("--prefix", action="store_true",
@@ -35,6 +76,8 @@ def main(argv: list[str] | None = None) -> int:
                        help="the composition and run-manifest JSON Schemas")
     args = parser.parse_args(argv)
 
+    if args.command == "run":
+        return _run(args)
     if args.prefix:
         print(get_prefix())
     elif args.cmakedir:

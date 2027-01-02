@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 
 #include "stdafx.h"
+#include "pathtext.h"
 #include "hydrocouplesdk/io/runmanifest.h"
 #include "hydrocouplesdk/component/abstractmodelcomponent.h"
 #include "hydrocouplesdk/core/uuid.h"
@@ -98,7 +99,7 @@ const ResultEntry *RunManifest::entry(const std::string &componentId,
 
 std::filesystem::path RunManifest::artifactPath(const ResultEntry &e) const
 {
-    const std::filesystem::path artifact(e.artifact);
+    const std::filesystem::path artifact = pathOfUtf8(e.artifact);
     if (artifact.is_absolute() || directory.empty())
         return artifact;
     return directory / artifact;
@@ -339,7 +340,7 @@ void RunRecorder::setCaption(std::string caption)
 void RunRecorder::setComposition(const std::filesystem::path &path,
                                  const nlohmann::json &document, bool embed)
 {
-    m_manifest.compositionPath = path.string();
+    m_manifest.compositionPath = utf8Of(path);
     if (embed && !document.is_null())
         m_manifest.compositionEmbedded = document;
 }
@@ -433,7 +434,11 @@ bool RunRecorder::finishToFile(const std::filesystem::path &path,
             }
             entry.dimensions={"time"};
             for (auto *d:item->dimensions()) entry.dimensions.push_back(d->id());
-            if (entry.dimensions.size()!=entry.shape.size()) {message="recorded dimension rank mismatch";return false;}
+            if (entry.dimensions.size()!=entry.shape.size()) {
+                message="'"+item->modelComponent()->id()+"/"+entry.itemId+"' names "+std::to_string(entry.dimensions.size()-1)+
+                    " dimensions for values with "+std::to_string(entry.shape.size()-1);
+                return false;
+            }
             if (const auto *q=dynamic_cast<const HydroCouple::IQuantity *>(item->valueDefinition());q && q->unit() &&
                 (entry.units.empty() || entry.units==q->unit()->caption())) {
                 const auto *u=q->unit();entry.units=u->caption();
@@ -460,8 +465,8 @@ bool RunRecorder::finishToFile(const std::filesystem::path &path,
                 // Named after the manifest: recording the run again overwrites
                 // the file instead of adding one per run, and another manifest
                 // in the directory keeps its own.
-                const std::string name="geometry_"+path.stem().string()+"_"+std::to_string(geometries.size())+".json";
-                std::ofstream out(path.parent_path()/name);out<<g.dump();out.close();
+                const std::string name="geometry_"+utf8Of(path.stem())+"_"+std::to_string(geometries.size())+".json";
+                std::ofstream out(path.parent_path()/pathOfUtf8(name));out<<g.dump();out.close();
                 if (!out) {message="could not write recorded geometry";return false;}
                 geometries.emplace(surface,name);
             }

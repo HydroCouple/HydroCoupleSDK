@@ -23,6 +23,7 @@ add_executable(HydroCoupleSDKTests
     hydrocouplesdk/test_spatiotemporal.cpp
     hydrocouplesdk/test_layereddataitem.cpp
     hydrocouplesdk/test_workflow.cpp
+    hydrocouplesdk/test_compositionrunner.cpp
     hydrocouplesdk/test_differentiation.cpp
     hydrocouplesdk/test_connectionvalidator.cpp
     hydrocouplesdk/test_templatecompleteness.cpp

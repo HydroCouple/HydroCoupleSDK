@@ -170,8 +170,10 @@ int main()
     const std::vector<Refusal> refusals = {
         {"no vertical datum", triangle + "0 1 2 0.03\n", noDatum,
          "declare horizontal CRS, vertical datum and elevation kind"},
+#ifndef USE_GDAL // which reads the code, and accepts the mesh
         {"a projected CRS", triangle + "0 1 2 0.03\n", projected,
          "requires a GDAL-enabled SDK"},
+#endif
         {"a header that disagrees", ";; UNITS: m\n" + triangle + "0 1 2 0.03\n",
          wrongUnits, "source UNITS header disagrees"},
         {"a repeated node", triangle + "0 1 1 0.03\n", options,

@@ -349,8 +349,8 @@ counts, or by a residual the components compute. If your model requires converge
 verify that condition for the coupled model: the SDK provides no convergence test.
 
 The composition document's `iterations_per_group` (@ref sdk_ref_composition) is parsed into
-`IO::WorkflowSpec::iterationsPerGroup`, but no SDK class applies it: the host must pass it to
-`setIterationsPerGroup()`.
+`IO::WorkflowSpec::iterationsPerGroup`. @ref HydroCouple::SDK::CompositionRunner applies it; a host
+that builds its own workflow passes it to `setIterationsPerGroup()`.
 
 ## PullDrivenWorkflow
 
@@ -390,7 +390,8 @@ pull-driven chain
 The components were added as b, a; the pull still updates a before b, because b's input asks for
 it. A composition document names the trigger with `workflow.trigger` (the `component` and `input`
 ids), parsed into `IO::WorkflowSpec::triggerComponent` and `triggerInput`; as with the iteration
-count, the host looks the input up and calls `setTrigger()`. The document's trigger must be an input
+count, `CompositionRunner`, or a host with its own workflow, looks the input up and calls
+`setTrigger()`. The document's trigger must be an input
 of a declared component. When the host also adds that component to the workflow, the workflow never
 updates it, and reaches `Done` only if that component becomes `Done` or `Finished` some other way; a
 host can leave the trigger's component out of the workflow, or override `isCompositionDone()`.
@@ -573,8 +574,9 @@ host selects the level each step (@ref sdk_guide_record).
 
 The document's `workflow` block names the strategy (`time_stepped`, `pull_driven` or `none`), the
 trigger, the iteration count and an optional cap on the number of steps (`max_steps`, 0 for none). The SDK workflow classes
-do not read the block; the host constructs the named workflow and applies the other fields with
-`setTrigger()`, `setIterationsPerGroup()` and its own step cap.
+do not read the block. @ref HydroCouple::SDK::CompositionRunner constructs the named workflow and
+applies the other fields (@ref sdk_guide_compositions_runner); a host that drives its own workflow
+does the same with `setTrigger()`, `setIterationsPerGroup()` and a step cap.
 
 ## Running the examples
 
