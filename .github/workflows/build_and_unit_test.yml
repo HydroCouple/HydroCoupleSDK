@@ -13,7 +13,7 @@ permissions:
 
 env:
   # The release of the interface headers that this SDK is built against.
-  HYDROCOUPLE_REF: v2.0.0-beta.2
+  HYDROCOUPLE_REF: v2.0.0-beta.3
 
 jobs:
   # Cross-platform matrix with the IO feature set: the release configuration

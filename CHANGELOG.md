@@ -11,6 +11,14 @@ MAJOR.MINOR must match the interface headers it is built against
 
 ## [Unreleased]
 
+## [2.0.0-beta.5] — 2027-01-02
+
+Components written in Python. The C++ library and its headers are those of
+2.0.0-beta.4, so components and programs built with it run on this release
+without a rebuild. Built against the HydroCouple 2.0.0-beta.3 release, whose
+interface and ABI are those of 2.0.0-beta.1; the Python package needs that
+release of `hydrocouple`.
+
 ### Added
 
 - Components in Python: `hydrocouplesdk.component` has the base classes
@@ -778,7 +786,8 @@ build system, and execution layers against HydroCouple v2.0.0-alpha.1.
 - Device fast paths for `ValuePacker` and a direct GPU-aware-MPI path are
   deferred; device-resident fields exchange through staged copies today.
 
-[Unreleased]: https://github.com/HydroCouple/HydroCoupleSDK/compare/v2.0.0-beta.4...HEAD
+[Unreleased]: https://github.com/HydroCouple/HydroCoupleSDK/compare/v2.0.0-beta.5...HEAD
+[2.0.0-beta.5]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.5
 [2.0.0-beta.4]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.4
 [2.0.0-beta.3]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.2

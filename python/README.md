@@ -129,7 +129,7 @@ none of them. Their licenses are in the wheel's `.dist-info/licenses` folder.
 Wheels are built for Linux (manylinux_2_28, x86_64 and aarch64), macOS 11+
 (arm64 and x86_64) and Windows (x64), each for Python 3.10 and newer. The
 package version follows the SDK's:
-`2.0.0-beta.4` is published as `2.0.0b4`, so `pip install hydrocouplesdk`
+`2.0.0-beta.5` is published as `2.0.0b5`, so `pip install hydrocouplesdk`
 skips pre-releases unless `--pre` or an explicit version is given.
 
 MIT license. The tools library includes MeshKit (Apache-2.0); its LICENSE and
