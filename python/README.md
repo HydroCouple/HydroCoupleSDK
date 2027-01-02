@@ -30,6 +30,23 @@ and can be stopped. Components written in Python take part too. The guide has
 all of it: [Compositions from
 Python](https://www.hydrocouple.org/HydroCoupleSDK/guide/python.html).
 
+## Results, meshes and rasters
+
+```python
+depth = result.read("river", "depth")          # every time, as a NumPy array
+last = result.read("river", "depth", time=-1)
+
+from hydrocouplesdk.io import Raster, read_run, read_ugrid_mesh
+
+run = read_run("out/run.json")                 # a run from before
+mesh = read_ugrid_mesh("river.nc")
+elevations = Raster("dem.tif").read()
+```
+
+`hydrocouplesdk.io` also writes NetCDF, HDF5, GeoPackage and CSV files, and
+records a time loop of your own: [Files from
+Python](https://www.hydrocouple.org/HydroCoupleSDK/guide/python_files.html).
+
 ## Building a component
 
 The wheel carries the SDK's headers (and the HydroCouple interface headers
@@ -81,7 +98,7 @@ none of them. Their licenses are in the wheel's `.dist-info/licenses` folder.
 Wheels are built for Linux (manylinux_2_28, x86_64 and aarch64), macOS 11+
 (arm64 and x86_64) and Windows (x64), each for Python 3.10 and newer. The
 package version follows the SDK's:
-`2.0.0-beta.3` is published as `2.0.0b3`, so `pip install hydrocouplesdk`
+`2.0.0-beta.4` is published as `2.0.0b4`, so `pip install hydrocouplesdk`
 skips pre-releases unless `--pre` or an explicit version is given.
 
 MIT license. The tools library includes MeshKit (Apache-2.0); its LICENSE and

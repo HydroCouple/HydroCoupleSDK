@@ -11,6 +11,21 @@ MAJOR.MINOR must match the interface headers it is built against
 
 ## [Unreleased]
 
+## [2.0.0-beta.4] — 2027-01-01
+
+Result files, meshes and rasters from Python. Nothing in the earlier headers
+changed: components and programs built with 2.0.0-beta.3 run on this release
+without a rebuild.
+
+### Added
+
+- `hydrocouplesdk.io` reads recorded runs, UGRID meshes and rasters into NumPy
+  arrays, and writes NetCDF, HDF5, GeoPackage and CSV files, with the SDK's own
+  readers and writers. `RunResult.read()` gives the recorded values of a run.
+- `IO::OutputRecorder`, and `RunRecorder` in Python: the part of
+  `CompositionRunner` that records, for a time loop of one's own. It refuses
+  two components with the same id, which a run manifest cannot tell apart.
+
 ## [2.0.0-beta.3] — 2027-01-01
 
 Compositions run from Python. Built against the HydroCouple 2.0.0-beta.2
@@ -753,7 +768,8 @@ build system, and execution layers against HydroCouple v2.0.0-alpha.1.
 - Device fast paths for `ValuePacker` and a direct GPU-aware-MPI path are
   deferred; device-resident fields exchange through staged copies today.
 
-[Unreleased]: https://github.com/HydroCouple/HydroCoupleSDK/compare/v2.0.0-beta.3...HEAD
+[Unreleased]: https://github.com/HydroCouple/HydroCoupleSDK/compare/v2.0.0-beta.4...HEAD
+[2.0.0-beta.4]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.4
 [2.0.0-beta.3]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/HydroCouple/HydroCoupleSDK/releases/tag/v2.0.0-beta.2
 [2.0.0-alpha.2]: https://github.com/cbuahin/HydroCoupleSDK/releases/tag/v2.0.0-alpha.2

@@ -94,7 +94,7 @@ The package config records how the SDK was built (`HYDROCOUPLESDK_WITH_MPI`, `..
 A prebuilt SDK (GDAL, NetCDF, HDF5, GeoPackage, YAML and the tools library) is also on PyPI as a binary wheel. It runs compositions from Python, and `find_package` uses it with no other dependency; see [python/README.md](python/README.md):
 
 ```bash
-pip install --pre hydrocouplesdk   # pre-releases (2.0.0b3, ...) need --pre
+pip install --pre hydrocouplesdk   # pre-releases (2.0.0b4, ...) need --pre
 cmake -S . -B build -DCMAKE_PREFIX_PATH="$(python -m hydrocouplesdk --prefix)"
 ```
 

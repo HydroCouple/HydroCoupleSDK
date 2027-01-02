@@ -13,6 +13,7 @@ import json
 import os
 from collections import namedtuple
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 cimport cython
@@ -157,6 +158,21 @@ class RunResult:
     steps: int  #: The number of steps taken.
     manifest: Path | None  #: The run manifest, when one was written.
     components: dict = field(repr=False)  #: The components, by id.
+
+    @cached_property
+    def recorded(self):
+        """What the run recorded, as a :class:`hydrocouplesdk.io.Run`."""
+        from ._files import read_run
+
+        if self.manifest is None:
+            raise ValueError("the run wrote no manifest; give it an output "
+                             "folder")
+        return read_run(self.manifest)
+
+    def read(self, component, item, time=None):
+        """Read the recorded values of a component's output; see
+        :meth:`hydrocouplesdk.io.Run.read`."""
+        return self.recorded.read(component, item, time)
 
 
 cdef string _utf8(object text) except *:

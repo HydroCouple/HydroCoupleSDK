@@ -70,6 +70,7 @@ PRIVATE
     hydrocouplesdk/io/resultentry.cpp
     hydrocouplesdk/io/resultreader.cpp
     hydrocouplesdk/io/ugridreader.cpp
+    hydrocouplesdk/io/outputrecorder.cpp
     hydrocouplesdk/io/runmanifest.cpp
     hydrocouplesdk/io/compositionspec.cpp
     hydrocouplesdk/io/modelinitializer.cpp

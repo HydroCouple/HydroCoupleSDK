@@ -2,8 +2,10 @@
 // Copyright (c) 2014-2026 Caleb Buahin
 //
 // composition_bridge.h -- what _core.pyx needs in C++ to call the SDK: the
-// std::function callbacks as plain function pointers, and text as UTF-8.
+// std::function callbacks as plain function pointers.
 #pragma once
+
+#include "text_bridge.h"
 
 #include "hydrocouplesdk/component/compositionrunner.h"
 #include "hydrocouplesdk/component/pulldrivenworkflow.h"
@@ -27,17 +29,6 @@ using ResolveFunction = HydroCouple::IModelComponent *(*)(
     void *self, const std::string &id, const std::string &infoId, bool optional);
 //! Python is shown the progress; false stops the run.
 using ProgressFunction = bool (*)(void *self, const RunProgress &progress);
-
-inline std::filesystem::path pathOf(const std::string &utf8)
-{
-    return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
-}
-
-inline std::string textOf(const std::filesystem::path &path)
-{
-    const std::u8string text = path.u8string();
-    return std::string(text.begin(), text.end());
-}
 
 inline std::vector<std::string> idsOf(const IO::ModelInitializer &initializer)
 {
