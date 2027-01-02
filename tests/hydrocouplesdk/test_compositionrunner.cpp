@@ -265,10 +265,15 @@ TEST(CompositionRunnerTest, RecordsFilesWhoseNamesAreNotAscii)
 {
     const auto dir = artifactDir("names");
     const auto document = dir / u8"composition \u00e9.json";
+    nlohmann::json writers;
+    writers.push_back({{"type", "csv"}, {"path", "\xc3\xa9tat.csv"}});
+    std::set<std::filesystem::path> expected{dir / u8"\u00e9tat.csv"};
+#ifdef HYDROCOUPLESDK_HAVE_GEOPACKAGE
+    writers.push_back({{"type", "geopackage"}, {"path", "\xc3\xa9tat.gpkg"}});
+    expected.insert(dir / u8"\u00e9tat.gpkg");
+#endif
     std::ofstream(document)
-        << chain({{"writers", {{{"type", "csv"}, {"path", "\xc3\xa9tat.csv"}},
-                               {{"type", "geopackage"}, {"path", "\xc3\xa9tat.gpkg"}}}},
-                  {"run", {{"manifest", "relev\xc3\xa9.json"}}}});
+        << chain({{"writers", writers}, {"run", {{"manifest", "relev\xc3\xa9.json"}}}});
 
     Stage up, down;
     Instances instances{{{"up", &up}, {"down", &down}}};
@@ -292,8 +297,7 @@ TEST(CompositionRunnerTest, RecordsFilesWhoseNamesAreNotAscii)
         auto reader = IO::createResultReader(entry.format, message);
         ASSERT_TRUE(reader && reader->open(path, message)) << message;
     }
-    EXPECT_EQ(files, (std::set<std::filesystem::path>{dir / u8"\u00e9tat.csv",
-                                                      dir / u8"\u00e9tat.gpkg"}));
+    EXPECT_EQ(files, expected);
 }
 
 TEST(CompositionRunnerTest, WritesWhereItIsTold)
